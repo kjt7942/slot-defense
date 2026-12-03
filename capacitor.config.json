@@ -1,0 +1,19 @@
+{
+  "appId": "com.kjt7942.slotdefense",
+  "appName": "슬롯디펜스",
+  "webDir": "dist",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 10000,
+      "resetWhenUpdate": true
+    }
+  }
+}

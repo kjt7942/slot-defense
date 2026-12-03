@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">슬롯디펜스</string>
+    <string name="title_activity_main">슬롯디펜스</string>
+    <string name="package_name">com.kjt7942.slotdefense</string>
+    <string name="custom_url_scheme">com.kjt7942.slotdefense</string>
+</resources>

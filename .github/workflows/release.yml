@@ -1,0 +1,129 @@
+name: Build 슬롯디펜스
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CAP_TELEMETRY_DISABLED: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  debug:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm test && npm run build && npm run sync:android
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0 platform-tools
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v6
+        with:
+          name: slot-defense-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: slot-defense-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Validate release tag and versions
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp \
+            | node scripts/release.mjs validate "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm test && npm run build
+      - name: Package web bundle and manifest
+        run: |
+          mkdir -p release-assets
+          python3 -c 'from shutil import make_archive; make_archive("release-assets/slot-defense-web", "zip", "dist")'
+          node scripts/release.mjs manifest "$GITHUB_REF_NAME"
+      - if: steps.release.outputs.web_only == 'false'
+        run: npm run sync:android
+      - if: steps.release.outputs.web_only == 'false'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: steps.release.outputs.web_only == 'false'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.release.outputs.web_only == 'false'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0 platform-tools
+      - name: Build and verify signed release APK
+        if: steps.release.outputs.web_only == 'false'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Set ANDROID_KEYSTORE_BASE64}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Set ANDROID_KEYSTORE_PASSWORD}"
+          : "${ANDROID_KEY_ALIAS:?Set ANDROID_KEY_ALIAS}"
+          : "${ANDROID_KEY_PASSWORD:?Set ANDROID_KEY_PASSWORD}"
+          umask 077
+          export SLOT_DEFENSE_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/slot-defense.XXXXXX.p12")"
+          trap 'rm -f "$SLOT_DEFENSE_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$SLOT_DEFENSE_KEYSTORE_PATH"
+          unset ANDROID_KEYSTORE_BASE64
+          (cd android && ./gradlew assembleRelease --no-daemon --max-workers=2)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          cp "$apk" release-assets/slot-defense.apk
+      - name: Publish APK and web bundle
+        if: steps.release.outputs.web_only == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/slot-defense.apk \
+            release-assets/slot-defense-web.zip release-assets/web-update.json \
+            --verify-tag --generate-notes --latest
+      - name: Publish web-only update
+        if: steps.release.outputs.web_only == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/slot-defense-web.zip \
+            release-assets/web-update.json --verify-tag --generate-notes --latest=false

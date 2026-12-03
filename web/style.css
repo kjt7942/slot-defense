@@ -1,0 +1,88 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+:root {
+  color: #f0f5f4;
+  background: #101819;
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  --mint: #a4efd3;
+  --muted: #aebfbc;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  align-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+}
+
+main {
+  width: min(100%, 57rem);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: clamp(1rem, 5vw, 4.5rem);
+  align-items: center;
+}
+
+h1 {
+  margin: 0 0 .9rem;
+  font-size: clamp(2rem, 6.5vw, 4.5rem);
+  letter-spacing: -.08em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+h1 span { color: var(--mint); }
+
+dl { margin: 0; display: flex; flex-wrap: wrap; gap: .55rem 1.2rem; }
+dt, #update-status, #save-status { color: var(--muted); font-size: .85rem; }
+dd { margin: .15rem 0 0; font-variant-numeric: tabular-nums; }
+.controls { display: grid; gap: .65rem; }
+.panel {
+  padding: .75rem 1rem;
+  background: #172324;
+  border: 1px solid #304849;
+  border-radius: .65rem;
+}
+
+h2 { margin: 0; font-size: .9rem; }
+#update-status { margin: .35rem 0 .6rem; line-height: 1.35; }
+.actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+
+button, a {
+  min-height: 44px;
+  border-radius: .4rem;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .35rem .7rem;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button { background: var(--mint); color: #102923; }
+button:disabled { opacity: .55; cursor: default; }
+a { color: var(--mint); text-underline-offset: .15em; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.counter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .35rem;
+}
+
+.counter button { background: transparent; color: var(--mint); border-color: #50716b; }
+#count { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+#save-status { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 520px) and (orientation: portrait) {
+  main { grid-template-columns: 1fr; }
+}
