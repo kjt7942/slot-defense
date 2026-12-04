@@ -454,3 +454,8 @@ button,.app button,.app .btn,.app .dock .menu,.app .dock .go,.app .gacha-tab,.ap
 .app .btn small,.app .btn .stats,.app .btn .traits,.app .btn .stats *{font-family:'Noto Sans CJK KR',sans-serif;text-shadow:0 1px 2px #000;letter-spacing:0}
 .app .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif;text-shadow:none}
 @media (max-width:760px){.app .dock .go{font-size:15px}}
+/* 배치 칸의 병사는 발이 칸 가운데에 오게 하고, 선택 원도 같은 중심에 둔다. */
+.app.prep .tile.deploy>.unit{position:absolute;left:50%;bottom:0;margin:0;translate:calc(-50% - var(--foot,0)*100%) 0}
+.app.prep .tile.deploy:has(>.unit)::before{bottom:6%}
+.app.prep .tile.deploy.selected::after{left:50%;right:auto;width:100%;translate:-50% 0;bottom:1%}
+.app.prep .tile.deploy>.lv{bottom:-7px}

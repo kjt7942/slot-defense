@@ -14,7 +14,9 @@ import { codexBody } from './codex.mjs';
 
 const app = document.querySelector('#app');
 const key = 'slot-defense.game.v3';
-const scales = {sw:.89,sw_a:.89,sw_b:1,bw:.86,bw_a:.8,bw_b:.86,sh:.86,sh_a:.96,sh_b:1,st:.92,st_a:.94,st_b:.94,sp:1.04,sp_a:.98,sp_b:1.04,hs:1.2,hs_a:1.02,hs_b:1.2,pr:1.05,pr_ranger:1.07,pr_archmage:.95,pr_saint:.94,pr_guardian:1.08,pr_dragoon:1.5};
+const scales = {sw:.89,sw_a:.89,sw_b:1,bw:.86,bw_a:.8,bw_b:.86,sh:.86,sh_a:.96,sh_b:1,st:.92,st_a:.94,st_b:.94,sp:1.04,sp_a:.98,sp_b:1.04,hs:1.06,hs_a:.92,hs_b:1.06,pr:1.05,pr_ranger:1.07,pr_archmage:.95,pr_saint:.94,pr_guardian:1.08,pr_dragoon:1.33};
+// 그림 칸 안에서 발 중심이 가운데보다 벗어난 비율(시트에서 측정). 배치 칸에서 이만큼 되돌린다.
+const footOffset = {sw:.021,sw_a:.053,bw:.033,bw_a:.016,bw_b:.025,sh:.016,sh_a:.01,sp_a:.01,sp_b:.02,st_b:.018,hs:.031,pr:.033,pr_archmage:-.102,pr_dragoon:-.061,pr_saint:-.053};
 // Height of the visible drawing in each 256px animation cell (walk frame).
 const enemyInk = {e1:69,e2:81,e3:77,e4:90,e5:133,e6:118,e7:110,e8:130,d1:58,d2:112,d3:111,d4:156,d5:122,j1:159,j2:135,b1:160,b2:168,x3a:107,x3b:170,x3m:189,x3k:202};
 function enemySize(id){const target=['b1','b2','x3k'].includes(id)?105:['e8','d4','j1','j2','x3m'].includes(id)?78:55;return Math.round(target*256/(enemyInk[id]||160));}
@@ -36,7 +38,7 @@ const owned = k => state.army.some(u=>u.fused&&(u.kind||'knight')===k);
 const stars = u => '★'.repeat(u.star||0);
 // 흡수하면 어떻게 되는지 엔진 규칙 그대로 미리 계산한다. 불가능하면 null.
 function mergePreview(source,target){try{const next=absorb(structuredClone(source),structuredClone(target));const gain=next.lv>target.lv?`Lv.${target.lv} → ${next.lv}`:(next.star||0)>(target.star||0)?`★${target.star||0} → ${next.star}`:'별 경험치 +';return {next,gain};}catch{return null;}}
-const sprite = (u, cls='idle') => `<i class="unit ${cls}${u.fused?' fused':''}" style="background-image:url('${asset('anim/'+unitKey(u))}');--unit-scale:${scales[unitKey(u)]||1}"></i>`;
+const sprite = (u, cls='idle') => `<i class="unit ${cls}${u.fused?' fused':''}" style="background-image:url('${asset('anim/'+unitKey(u))}');--unit-scale:${scales[unitKey(u)]||1};--foot:${footOffset[unitKey(u)]||0}"></i>`;
 function persist(){ try { localStorage.setItem(key, JSON.stringify(save(state))); stored=true; } catch { notice='저장할 수 없지만 계속 플레이할 수 있습니다.'; } }
 function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);state=act(state,a);if(resolves)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.'})[e.message]||e.message; return false; } }
 function fit(){ app.style.width='100vw';app.style.height='100dvh'; }
