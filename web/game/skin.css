@@ -459,3 +459,14 @@ button,.app button,.app .btn,.app .dock .menu,.app .dock .go,.app .gacha-tab,.ap
 .app.prep .tile.deploy:has(>.unit)::before{bottom:6%}
 .app.prep .tile.deploy.selected::after{left:50%;right:auto;width:100%;translate:-50% 0;bottom:1%}
 .app.prep .tile.deploy>.lv{bottom:-7px}
+
+/* 글꼴 통일: 본문은 Bold, 제목·버튼·숫자는 Black. 예전 명조·시스템 글꼴 지정을 모두 덮는다. */
+@font-face{font-family:'GameText';font-weight:100 900;font-display:swap;src:url('fonts/noto-sans-kr-latin-700-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF}
+@font-face{font-family:'GameText';font-weight:100 900;font-display:swap;src:url('fonts/noto-sans-kr-korean-700-normal.woff2') format('woff2')}
+body,body *,body *::before,body *::after{font-family:'GameText','Noto Sans CJK KR',sans-serif!important}
+body :is(h1,h2,h3,h4,button,b,strong,em,dd),body button>span,body .hud,body .hud *,body .codex-tree em,body .dock .bench-title,body .dock .bench-unit small,body .tile.deploy::before{font-family:'GameHeavy','Noto Sans CJK KR',sans-serif!important}
+body button small,body button .stats dt,body button .traits,body button .traits li{font-family:'GameText','Noto Sans CJK KR',sans-serif!important}
+body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
+.app .game-dialog h2,.app .game-dialog h3{letter-spacing:-.01em;color:#ffe0a0;text-shadow:0 2px 0 #3a1604,0 0 10px #0008}
+.app .game-dialog .btn{font-size:14px;letter-spacing:0;text-shadow:0 1px 0 #2a0a12,0 2px 3px #000c}
+.app .game-dialog .recipes .btn b{font-size:11px}.app .game-dialog .btn small{font-size:11px}.app .game-dialog .recipes .btn small{font-size:9px}
