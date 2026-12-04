@@ -132,9 +132,23 @@ function resolveGrid(s) {
   s.pending = false;
   s.pendingCost = 0;
 }
-function start(s, id) {
+// 캠페인마다 따로 이어지는 값. 병사·훈련·아이템·다이아·클리어 기록은 모든 전장이 함께 쓴다.
+const RUN_KEYS = ['wave','gold','castle','perks','offer','cores','coreOffer','attempts','replay','refunded','blastUsed',
+  'nudges','spins','discount','lastWin','grid','terrain','shop','bought','shopRefreshes'];
+function start(s, id, resume) {
   resolveGrid(s);
   const c = findCampaign(id);
+  // resume이 없는 예전 저장 기록은 옛 규칙(항상 1웨이브)으로 재생한다.
+  if (resume) {
+    s.progress ||= {};
+    if (s.campaign && (s.wave <= 10 || s.coreOffer)) s.progress[s.campaign] = copy(Object.fromEntries(RUN_KEYS.map(k => [k, s[k]])));
+    const saved = s.progress[id];
+    delete s.progress[id];
+    if (saved) {
+      Object.assign(s, copy(saved), { campaign: id, lastBattle: null, pending: false, pendingCost: 0 });
+      return;
+    }
+  }
   s.cores = [];
   s.campaign = id;
   s.wave = 1;
@@ -181,7 +195,7 @@ function options(s,c) {
 }
 function apply(s,a) {
   if (!a || typeof a.type !== 'string') throw new Error('invalid action');
-  if (a.type === 'start') { start(s,a.campaign); return; }
+  if (a.type === 'start') { start(s,a.campaign,a.resume); return; }
   if (!s.campaign) throw new Error('start campaign first');
   const c = findCampaign(s.campaign);
   if (s.offer && a.type !== 'perk') throw new Error('choose perk');
