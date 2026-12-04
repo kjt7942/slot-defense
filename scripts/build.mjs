@@ -8,6 +8,7 @@ await Promise.all([
   copyFile('web/style.css', 'dist/style.css'),
   cp('web/img', 'dist/img', { recursive: true, filter: source => !source.includes('/prototype-') }),
   cp('web/game', 'dist/game', { recursive: true }),
+  cp('web/audio', 'dist/audio', { recursive: true }),
   build({
     entryPoints: ['web/main.mjs'],
     bundle: true,

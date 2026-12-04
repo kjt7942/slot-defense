@@ -38,3 +38,12 @@ test('3웨이브 승리 후 세 퍽 중 하나를 선택해야 한다', () => {
   throws(()=>act(s,{type:'spin'}));
   const chosen=s.offer[0]; s=act(s,{type:'perk',perk:chosen}); ok(s.perks.includes(chosen));
 });
+
+test('코어 선택을 미룬 채 전투할 수 있다', () => {
+  let s = act(createGame(1), { type: 'start', campaign: 'forest' });
+  s.coreOffer = ['banner', 'clover', 'gemstone'];
+  throws(() => act(s, { type: 'train', cls: 'sw' }), /choose core/);
+  const next = act(s, { type: 'battle' });
+  ok(next.lastBattle);
+  deepStrictEqual(next.coreOffer, s.coreOffer);
+});

@@ -143,3 +143,27 @@
 .app .actor-ally .unit.attack,.app .enemy .unit.attack{animation:attack .42s steps(1) infinite}
 .app .actor-ally .unit.fallen{animation:none;background-position:100% 100%}
 .app .battlefoot{justify-content:flex-end}
+
+/* 병사 그림은 정사각형으로, 병종별 크기 비율(--unit-scale)은 준비·전투에서 똑같이 */
+.app .tile .unit{width:auto;height:112%;aspect-ratio:1;transform:scale(var(--unit-scale,1));transform-origin:50% 90%}
+.app .actor-ally{width:auto;height:35%;aspect-ratio:1}
+.app .actor-ally .unit{transform:scale(var(--unit-scale,1));transform-origin:50% 90%}
+/* 자동 진행·결과 창 */
+.auto{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border:1px solid #c99a4e;border-radius:8px;background:#1d0e1be8;font-size:12px;font-weight:800}
+.auto input{width:20px;height:20px;accent-color:#e8c677}
+.app .battlefoot .auto{margin-right:auto}
+.app .outcome{min-width:320px}.outcome .auto{justify-content:center;margin-bottom:10px}
+.outcome-actions{display:flex;justify-content:flex-end;gap:8px}.app .outcome-actions .btn{min-width:110px}
+/* 도감 */
+.codex-tabs{display:flex;gap:6px;justify-content:center}.app .codex-tabs .btn{min-width:110px}
+.codex-body{margin-top:8px;max-height:calc(100dvh - 210px);overflow:auto}
+.codex-body h3{margin:8px 0 4px;color:#ffe0a0;font-size:14px}
+.codex-tree{display:flex;align-items:center;gap:8px;padding:6px;border-bottom:1px solid #c99a4e55}
+.codex-tree>div{display:flex;gap:8px;flex:1}.codex-tree>figure,.codex-tree>div>figure{flex:1}
+.codex-tree em{font-style:normal;font-size:11px;color:#f4d28d;text-align:center}
+.codex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}
+.codex-card{display:flex;align-items:center;gap:6px;margin:0;padding:3px 6px;border:1px solid #c99a4e66;border-radius:8px;background:#160912aa;min-width:0}
+.codex-card .unit{flex:none;width:64px;height:64px;background-size:400% 300%;background-repeat:no-repeat;animation:walk .55s steps(1) infinite}
+.codex-card b{display:block;font-size:12px}.codex-card small{display:block;font-size:10px;color:#d9c9d3;line-height:1.35}
+#settings .credits{font-size:11px;color:#aebfbc;line-height:1.5}
+@media (max-height:350px){.codex-body{max-height:calc(100dvh - 190px)}}

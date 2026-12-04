@@ -1,4 +1,5 @@
 // 타격 연출: slotdef3의 attackFx를 옮겨 온 것(효과음 제외).
+import { sfx } from './audio.mjs';
 let speed=1;
 export const setFxSpeed=v=>{speed=v;};
 function effect(field,cls,p,ms,paint,done){
@@ -39,12 +40,14 @@ export function attackFx(field,u,a,b,attacker,target,dmg,aoe,crit,pierce){
       if(kind==="shield"&&u.evo)burst(field,"aura",b,size*1.3,420);
       if(u.kind==="guardian")burst(field,"shield prism-guardian",b,size*1.8,470);
     }
+    sfx(magic?'fire_boom':ranged?'arrow':'melee_hit',.7);
     if(strong)shake(field);
     if(dmg)dmgNum(field,b,crit?"💥"+dmg:dmg,strong?"big":"");
     play(field,target,"hurt",220);
   };
   if(ranged){
     play(field,attacker,"cast",260);
+    if(magic||kind==="prism")sfx('fire_cast',.6);
     if(magic)burst(field,kind+" cast-ring"+variant,a,13*scale,260);
     projectile(field,ranged+variant,a,b,(magic?10:7)*scale,angle,impact);
   }else{
