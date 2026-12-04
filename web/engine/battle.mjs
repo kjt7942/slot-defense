@@ -10,7 +10,8 @@ const at = (a, b) => row(a) === b.y && cell(a.x) === b.x;
 const LANE = 100, MELEE_ROW = .5, AGGRO = 230, SPACE = 40;
 const gap = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * LANE);
 const nearestOf = (from, list) => list.reduce((best, v) => !best || gap(from, v) < gap(from, best) ? v : best, null);
-const reaches = (from, to, range, ranged) => ranged ? gap(from, to) <= range : Math.abs(from.y - to.y) <= MELEE_ROW && Math.abs(from.x - to.x) <= range;
+// body: 큰 적의 몸집. 몸 가장자리에 닿으면 때릴 수 있어 여러 명이 둘러싼다.
+const reaches = (from, to, range, ranged, body = 0) => ranged ? gap(from, to) <= range + body : Math.abs(from.y - to.y) <= MELEE_ROW + body / LANE && Math.abs(from.x - to.x) <= range + body;
 const damage = (atk, def) => Math.max(1, Math.round(atk - def));
 
 export function buildUnit(u, bonuses = {}) {
@@ -35,7 +36,7 @@ export function buildUnit(u, bonuses = {}) {
 }
 
 // The result contains a complete event stream, including telegraphs before damage.
-export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false }) {
+export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false, bigBodies = false }) {
   const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
   let spawn = 0, leaked = 0, tick = 0;
   // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
@@ -71,6 +72,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     hitUnit(u, e.atk * multiplier * rage, e.rng > 1500, e.id);
     if (u.tr.includes('thorns') && Math.abs(e.x - u.x) <= 100) hitEnemy(e, e.atk * .4, 'thorns');
   }
+  const bodyOf = e => !bigBodies ? 0 : e.leak >= 99 ? 120 : e.leak >= 2 ? 40 : 0;
   // 같은 편끼리 겹치지 않게, 막히면 옆으로 돌아간다.
   function step(u, dx, dy, pace, allies) {
     const length = Math.hypot(dx, dy * LANE); if (!length) return;
@@ -120,17 +122,20 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
   // 가장 가까운 적을 향해 다가가 공격한다.
   function actUnit(u) {
     const foes = es.filter(alive), target = nearestOf(u, foes);
-    if (target && !reaches(u, target, u.rng, u.ranged)) {
+    const crowd = target && !u.ranged && bodyOf(target) && Math.abs(target.x - u.x) > u.rng * .8 + bodyOf(target) * .4;
+    if (target && (crowd || !reaches(u, target, u.rng, u.ranged, bodyOf(target)))) {
       const from = { x: u.x, y: u.y }, pace = { guardian: 6, dragoon: 8.2 }[kindOf(u)] || 4;
-      const stop = target.x + (u.x > target.x ? 1 : -1) * Math.min(u.rng * .8, Math.abs(target.x - u.x));
-      step(u, (u.ranged ? target.x : stop) - u.x, target.y - u.y, pace, us);
+      const stop = target.x + (u.x > target.x ? 1 : -1) * Math.min(u.rng * .8 + bodyOf(target) * .4, Math.abs(target.x - u.x));
+      // 큰 적 앞에서는 위·가운데·아래로 갈라져 둘러싼다.
+      const lane = !u.ranged && bodyOf(target) ? Math.max(0, Math.min(2, target.y + (u.id % 3 - 1) * .9)) : target.y;
+      step(u, (u.ranged ? target.x : stop) - u.x, lane - u.y, pace, us);
       if (kindOf(u) === 'dragoon') u.charge = Math.min(60, (u.charge || 0) + gap(from, u));
     }
     if (u.cd > 0) { u.cd--; return; }
     if (support(u)) return;
-    const inRange = es.filter(e => alive(e) && reaches(u, e, u.rng, u.ranged));
+    const inRange = es.filter(e => alive(e) && reaches(u, e, u.rng, u.ranged, bodyOf(e)));
     const hit = nearestOf(u, inRange);
-    if (hit) strike(u, hit, es.filter(e => alive(e) && e !== hit && (reaches(u, e, u.rng, u.ranged) || gap(e, hit) <= 190)));
+    if (hit) strike(u, hit, es.filter(e => alive(e) && e !== hit && (reaches(u, e, u.rng, u.ranged, bodyOf(e)) || gap(e, hit) <= 190)));
   }
   // 가까운 아군이 있으면 다가가 싸우고, 없으면 성을 향해 걷는다.
   function actEnemy(e) {

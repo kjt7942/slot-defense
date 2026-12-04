@@ -21,3 +21,12 @@ test('roaming battles are deterministic and still end when enemies get through',
   assert.ok(!lost.win);
   assert.ok(lost.ticks < 3000);
 });
+
+test('the whole squad can fight a big boss instead of queueing behind each other', () => {
+  const squad = [['sw',3,0],['sw',3,1],['sw',3,2],['hs',2,0],['hs',2,1],['sh',2,2],['sp',1,1],['bw',0,0],['st',0,2]].map(([c,x,y], i) => unit(i + 1, c, x, y));
+  const boss = [{ id: 'b2', y: 1, hpScale: .6, atkScale: .15 }];
+  const before = fight({ units: squad, enemies: boss, roam: true }), after = fight({ units: squad, enemies: boss, roam: true, bigBodies: true });
+  assert.ok(attackers(before).size < 5);
+  assert.ok(attackers(after).size >= 8);
+  assert.ok(after.win);
+});
