@@ -284,7 +284,7 @@ function apply(s,a) {
     case 'battle': {
       resolveGrid(s);
       if (!placed(s).length) throw new Error('no deployed units');
-      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2,
+      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3,
         bonuses:{ atk:itemSum(s,'atk')+(hasCore(s,'banner')?12:0), hp:itemSum(s,'hp'),
           def:itemSum(s,'def'), spd:itemSum(s,'spd'), training:s.training }});
       s.lastBattle=result; s.attempts++;

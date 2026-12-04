@@ -476,3 +476,19 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 .app.spin .hud .counter.gem{order:2;margin:0 auto 0 0}
 @media (max-width:800px){.app.spin .hud .counter.gem{display:none}.app.spin .hud .counter{min-width:60px;padding:0 6px;gap:3px}}
 .app.spin .hud .brand{margin:0}
+/* 적 발을 바닥에 맞추고, 박쥐는 그림자 위로 띄워 날갯짓에 맞춰 오르내린다. */
+.app .enemy .unit{translate:0 calc(var(--drop,0)*100%);top:0}
+.app .enemy[data-enemy="d1"] .unit.idle{animation:idle 1.2s steps(1) infinite,batbob .7s ease-in-out infinite alternate}
+.app .enemy[data-enemy="d1"] .unit.walk{animation:walk .55s steps(1) infinite,batbob .7s ease-in-out infinite alternate}
+.app .enemy[data-enemy="d1"] .unit.attack{animation:attack .42s steps(1) infinite,batbob .7s ease-in-out infinite alternate}
+.app .enemy[data-enemy="d1"]::before{width:36%;opacity:.7}
+@keyframes batbob{to{top:-7%}}
+.app .enemy .hp{top:var(--hp-top,4%);left:22%;right:22%;width:auto}
+/* 병종 훈련 카드 */
+.app .game-dialog .choices.cards.train{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.app .game-dialog .train .btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:6px 2px}
+.app .game-dialog .train img.card-art{width:100%;max-width:76px;height:64px;object-fit:contain}
+.app .game-dialog .train .btn b{font-size:12px;white-space:nowrap}
+.app .game-dialog .train .btn small{font-size:10px;line-height:1.35}
+.app .game-dialog .train .cost{display:flex;align-items:center;justify-content:center;gap:3px;width:90%;margin-top:3px;padding:2px 0;border:1px solid #d99a3d;border-radius:8px;background:#160912;color:#ffe0a0}
+.app .game-dialog .train .cost img{width:14px;height:14px}

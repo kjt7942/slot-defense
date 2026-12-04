@@ -4,7 +4,13 @@ import { levelMultiplier } from './growth.mjs';
 export const TICKS_PER_SECOND = 10;
 const alive = u => u.hp > 0;
 const cell = x => Math.max(0, Math.min(7, Math.floor(x / 100)));
-const at = (a, b) => a.y === b.y && cell(a.x) === b.x;
+// 줄을 넘나들며 싸우면 y가 소수가 되므로 칸 판정은 가까운 줄로 한다.
+const row = u => Math.round(u.y);
+const at = (a, b) => row(a) === b.y && cell(a.x) === b.x;
+const LANE = 100, MELEE_ROW = .5, AGGRO = 230, SPACE = 40;
+const gap = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * LANE);
+const nearestOf = (from, list) => list.reduce((best, v) => !best || gap(from, v) < gap(from, best) ? v : best, null);
+const reaches = (from, to, range, ranged) => ranged ? gap(from, to) <= range : Math.abs(from.y - to.y) <= MELEE_ROW && Math.abs(from.x - to.x) <= range;
 const damage = (atk, def) => Math.max(1, Math.round(atk - def));
 
 export function buildUnit(u, bonuses = {}) {
@@ -29,7 +35,7 @@ export function buildUnit(u, bonuses = {}) {
 }
 
 // The result contains a complete event stream, including telegraphs before damage.
-export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false }) {
+export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false }) {
   const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
   let spawn = 0, leaked = 0, tick = 0;
   // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
@@ -65,10 +71,105 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     hitUnit(u, e.atk * multiplier * rage, e.rng > 1500, e.id);
     if (u.tr.includes('thorns') && Math.abs(e.x - u.x) <= 100) hitEnemy(e, e.atk * .4, 'thorns');
   }
+  // 같은 편끼리 겹치지 않게, 막히면 옆으로 돌아간다.
+  function step(u, dx, dy, pace, allies) {
+    const length = Math.hypot(dx, dy * LANE); if (!length) return;
+    const k = Math.min(1, pace / length), mx = dx * k, my = dy * k, side = pace / LANE;
+    for (const [sx, sy] of [[mx, my], [mx, 0], [0, my || side], [0, my ? 0 : -side]]) {
+      if (!sx && !sy) continue;
+      const to = { x: allies.length ? Math.max(50, Math.min(750, u.x + sx)) : u.x + sx, y: Math.max(0, Math.min(2, u.y + sy)) };
+      if (allies.some(v => v !== u && alive(v) && gap(to, v) < SPACE && gap(to, v) < gap(u, v))) continue;
+      u.x = to.x; u.y = to.y; return;
+    }
+  }
+  function strike(u, target, others) {
+    u.hits++; let atk = u.atk * (u.tr.includes('crit') && u.hits % 4 === 0 ? 2 : 1);
+    if (terrain.some(t => t.type === 'lava' && at(u,t))) atk *= has('lavaAttack') ? 1.4 : 1.2;
+    const kind = kindOf(u);
+    if (kind === 'dragoon' && u.charge) { atk *= 1 + u.charge / 150; u.charge = 0; }
+    const behind = others.filter(e => Math.abs(e.y - target.y) < .5 && e.x > target.x).sort((a,b) => a.x - b.x);
+    const around = reach => others.filter(e => gap(e, target) <= reach);
+    hitEnemy(target, kind === 'archmage' ? atk + target.def / 2 : atk, String(u.id));
+    if (kind === 'archmage') for (const e of around(110)) hitEnemy(e, atk * .6, String(u.id));
+    else if (kind === 'ranger' || kind === 'dragoon') {
+      const next = behind.find(e => e.x - target.x < (kind === 'ranger' ? 190 : 160));
+      if (next) hitEnemy(next, atk * .6, String(u.id));
+    } else {
+      if (u.tr.includes('pierce') && behind[0]) hitEnemy(behind[0], atk * .6, String(u.id));
+      if (u.tr.includes('splash')) for (const e of around(100)) hitEnemy(e, atk * .6, String(u.id));
+    }
+    if (u.tr.includes('aura')) for (const v of us.filter(v => alive(v) && v !== u && Math.abs(v.y-u.y) <= 1)) v.hp = Math.min(v.mhp, v.hp + Math.max(2, Math.round(v.mhp*.03)));
+    u.cd = u.spd;
+  }
+  // 치료 병사는 치료할 대상이 있으면 치료하고 true.
+  function support(u) {
+    if (kindOf(u) === 'saint') {
+      let healed = false;
+      for (const v of us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.x - u.x) <= 340)) {
+        const amount = Math.min(v.mhp - v.hp, Math.round(v.mhp * .015 + u.atk * (v === u ? .2 : .36)));
+        v.hp += amount; healed = true; emit('heal', { id: v.id, amount, source: String(u.id) });
+      }
+      if (healed) u.cd = u.spd;
+      return healed;
+    }
+    if (!u.tr.includes('heal')) return false;
+    const target = us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.y - u.y) <= 1).sort((a,b) => a.hp / a.mhp - b.hp / b.mhp)[0];
+    if (!target) return false;
+    target.hp = Math.min(target.mhp, target.hp + Math.max(4, Math.round(u.atk * 1.4))); u.cd = u.spd; return true;
+  }
+  // 가장 가까운 적을 향해 다가가 공격한다.
+  function actUnit(u) {
+    const foes = es.filter(alive), target = nearestOf(u, foes);
+    if (target && !reaches(u, target, u.rng, u.ranged)) {
+      const from = { x: u.x, y: u.y }, pace = { guardian: 6, dragoon: 8.2 }[kindOf(u)] || 4;
+      const stop = target.x + (u.x > target.x ? 1 : -1) * Math.min(u.rng * .8, Math.abs(target.x - u.x));
+      step(u, (u.ranged ? target.x : stop) - u.x, target.y - u.y, pace, us);
+      if (kindOf(u) === 'dragoon') u.charge = Math.min(60, (u.charge || 0) + gap(from, u));
+    }
+    if (u.cd > 0) { u.cd--; return; }
+    if (support(u)) return;
+    const inRange = es.filter(e => alive(e) && reaches(u, e, u.rng, u.ranged));
+    const hit = nearestOf(u, inRange);
+    if (hit) strike(u, hit, es.filter(e => alive(e) && e !== hit && (reaches(u, e, u.rng, u.ranged) || gap(e, hit) <= 190)));
+  }
+  // 가까운 아군이 있으면 다가가 싸우고, 없으면 성을 향해 걷는다.
+  function actEnemy(e) {
+    const range = e.id === 'd1' ? 800 : e.rng / 10, ranged = range > 150;
+    const seen = us.filter(u => alive(u) && u.x <= e.x + 20 && gap(e, u) <= Math.max(AGGRO, range));
+    const target = e.id === 'd1' ? seen.sort((a,b) => a.x - b.x || a.id - b.id)[0] : nearestOf(e, seen);
+    const ready = target && reaches(e, target, range, ranged);
+    if (e.cd > 0) e.cd--;
+    else if (ready) enemyStrike(e, target);
+    if (e.pending || ready) return;
+    const pace = Math.max(1, e.mv / 10);
+    const dx = target ? -Math.min(pace, Math.max(0, e.x - target.x - range * .8)) : -pace;
+    const dy = (target ? target.y : row(e)) - e.y;
+    step(e, dx, Math.sign(dy) * Math.min(Math.abs(dy), pace / LANE), pace, []);
+  }
+  function enemyStrike(e, target) {
+    e.hits++; e.cd = e.spd;
+    if (e.id === 'b1' || e.id === 'x3m' || e.id === 'x3k') {
+      const area = e.id === 'b1' ? { kind:'line', y:row(target) } : { kind:'area', ...rectangle() };
+      e.pending = { ...area, at: tick + 10 }; emit('telegraph', { enemy:e.id, ...e.pending });
+    } else if (e.id === 'j2') {
+      const rows = [0,1,2].map(y => ({y, x: Math.max(-1, ...us.filter(u => alive(u) && row(u) === y).map(u => u.x))})).filter(r => r.x >= 0).sort((a,b) => a.x-b.x || a.y-b.y);
+      if (rows[0]) {
+        e.y = rows[0].y;
+        target = us.filter(u => alive(u) && row(u) === e.y).sort((a,b) => b.x-a.x)[0];
+        attack(e, target);
+        target.x = Math.max(50, target.x - 100);
+        emit('bossAttack', { enemy: e.id, kind: 'charge', target: target.id });
+      }
+    } else if (e.id === 'b2') {
+      const rear = us.filter(alive).sort((a,b) => a.x-b.x || a.hp-b.hp);
+      const minX = rear[0]?.x; target = rear.filter(u => u.x === minX).sort((a,b) => a.hp-b.hp)[0] || target;
+      attack(e,target,1.5); emit('bossAttack',{enemy:e.id,kind:'fireball',target:target.id});
+    } else { attack(e,target,e.id === 'j1' && e.hits % 3 === 0 ? 2 : 1); if (e.id === 'j1' && e.hits % 3 === 0) emit('bossAttack',{enemy:e.id,kind:'smash'}); }
+  }
   function rectangle() {
     let best = { x: 0, y: 0, count: -1 };
     for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) {
-      const count = us.filter(u => alive(u) && u.y >= y && u.y <= y + 1 && cell(u.x) >= x && cell(u.x) <= x + 1).length;
+      const count = us.filter(u => alive(u) && row(u) >= y && row(u) <= y + 1 && cell(u.x) >= x && cell(u.x) <= x + 1).length;
       if (count > best.count) best = { x, y, count };
     }
     return best;
@@ -88,6 +189,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       }
     }
     for (const u of us.filter(alive)) {
+      if (roam) { actUnit(u); continue; }
       const nearest = es.filter(e => alive(e) && Math.abs(e.y-u.y) <= (u.ranged ? 1 : 0) && e.x >= u.x).sort((a,b) => a.x-b.x)[0];
       if (nearest && nearest.x-u.x > u.rng) {
         const front = us.filter(v => alive(v) && v !== u && v.y === u.y && v.x > u.x).sort((a,b) => a.x-b.x)[0];
@@ -137,31 +239,19 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       if (e.ability === 'slow' && e.age % 18 === 0) for (const u of us.filter(u => alive(u) && Math.abs(u.y-e.y) <= 1 && Math.abs(u.x-e.x) <= 150)) u.cd += 2;
       if (e.pending && tick >= e.pending.at) {
         const p = e.pending; e.pending = null;
-        for (const u of us.filter(u => alive(u) && (p.kind === 'line' ? u.y === p.y : u.y >= p.y && u.y <= p.y+1 && cell(u.x) >= p.x && cell(u.x) <= p.x+1))) attack(e, u, 1.25);
+        for (const u of us.filter(u => alive(u) && (p.kind === 'line' ? row(u) === p.y : row(u) >= p.y && row(u) <= p.y+1 && cell(u.x) >= p.x && cell(u.x) <= p.x+1))) attack(e, u, 1.25);
         emit('bossAttack', { enemy: e.id, kind: p.kind });
+      }
+      if (roam) {
+        actEnemy(e);
+        if (alive(e) && e.x <= 0) { e.hp = 0; leaked += e.leak; emit('leak', { id:e.i, amount:e.leak }); }
+        continue;
       }
       if (e.cd > 0) { e.cd--; continue; }
       const inLane = us.filter(u => alive(u) && u.y === e.y && u.x <= e.x + 20).sort((a,b) => b.x-a.x || a.id-b.id);
       let target = e.id === 'd1' ? inLane[inLane.length - 1] : inLane[0];
       if (target && e.x - target.x <= (e.id === 'd1' ? 800 : e.rng / 10)) {
-        e.hits++; e.cd = e.spd;
-        if (e.id === 'b1' || e.id === 'x3m' || e.id === 'x3k') {
-          const area = e.id === 'b1' ? { kind:'line', y:target.y } : { kind:'area', ...rectangle() };
-          e.pending = { ...area, at: tick + 10 }; emit('telegraph', { enemy:e.id, ...e.pending });
-        } else if (e.id === 'j2') {
-          const rows = [0,1,2].map(y => ({y, x: Math.max(-1, ...us.filter(u => alive(u) && u.y === y).map(u => u.x))})).filter(r => r.x >= 0).sort((a,b) => a.x-b.x || a.y-b.y);
-          if (rows[0]) {
-            e.y = rows[0].y;
-            target = us.filter(u => alive(u) && u.y === e.y).sort((a,b) => b.x-a.x)[0];
-            attack(e, target);
-            target.x = Math.max(50, target.x - 100);
-            emit('bossAttack', { enemy: e.id, kind: 'charge', target: target.id });
-          }
-        } else if (e.id === 'b2') {
-          const rear = us.filter(alive).sort((a,b) => a.x-b.x || a.hp-b.hp);
-          const minX = rear[0]?.x; target = rear.filter(u => u.x === minX).sort((a,b) => a.hp-b.hp)[0] || target;
-          attack(e,target,1.5); emit('bossAttack',{enemy:e.id,kind:'fireball',target:target.id});
-        } else { attack(e,target,e.id === 'j1' && e.hits % 3 === 0 ? 2 : 1); if (e.id === 'j1' && e.hits % 3 === 0) emit('bossAttack',{enemy:e.id,kind:'smash'}); }
+        enemyStrike(e, target);
       } else if (!e.pending) {
         e.x -= Math.max(1, e.mv / 10);
         if (e.x <= 0) { e.hp = 0; leaked += e.leak; emit('leak', { id:e.i, amount:e.leak }); }
