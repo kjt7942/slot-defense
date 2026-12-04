@@ -348,3 +348,16 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .landmark .flag-base{top:calc(50% + 24px);bottom:auto;width:76px;height:51px}
 @media (max-width:760px){.app .dock i.bench-empty:nth-of-type(n+6){display:none}}
 .app .foot.battlefoot{z-index:3}
+
+/* 배치 바닥: 원근이 있는 칸을 바닥에 그린다. 병사는 세워 두고 줄에 따라 위치·크기만 바뀐다 */
+.floor{position:absolute;left:0;top:0;width:50%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.floor path{fill:#2a1408 ;fill-opacity:.22;stroke:#ffc15e;stroke-opacity:.75;stroke-width:2;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 3px #ff9a2e)}
+.floor path.inner{fill:none;stroke-opacity:.3;stroke-width:1;transform-box:fill-box;transform-origin:center;transform:scale(.84,.8);filter:none}
+.floor path.can{fill:#a8e060;fill-opacity:.3;stroke:#eaff9e}
+.floor path.selected{fill:#ffe98a;fill-opacity:.4;stroke:#fff;stroke-opacity:1}
+.floor path.inner.can,.floor path.inner.selected{fill:none}
+.app .board{position:relative}
+.app .grid{position:relative;z-index:1}
+.app.prep .tile.deploy,.app.prep .tile.deploy.can,.app.prep .tile.deploy.selected{border:0;background:none;box-shadow:none}
+.app .tile .unit,.app .actor-ally .unit,.app .enemy .unit{scale:var(--depth,1);transform-origin:50% 90%}
+.app .tile::after{scale:var(--depth,1);transform-origin:50% 100%}
