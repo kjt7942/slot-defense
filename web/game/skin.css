@@ -412,3 +412,26 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .fuse-result p{margin:4px 0;font-size:12px}.fuse-result .warn{color:#ffb4a0}
 .app .tile .unit.fused,.app .actor-ally:has(.unit) .unit.fused{filter:drop-shadow(0 0 5px #9fe8ff)}
 @media (max-height:350px){.app .game-dialog:has(.recipes){padding-top:6px;padding-bottom:6px}.app .game-dialog:has(.recipes) h2{margin:0;font-size:17px}.app .game-dialog:has(.recipes) p{margin:3px 0;font-size:11px}.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:30px;height:30px}.app .game-dialog:has(.recipes) .close-row{margin-top:3px}.app .game-dialog:has(.recipes) .close-row .btn{min-height:30px}}
+
+/* 레벨 표시와 카드 능력 설명 */
+.app .tile .lv,.app .actor-ally .lv{position:absolute;z-index:3;left:50%;bottom:0;translate:-50% 0;padding:0 5px;border:1px solid #d99a3d;border-radius:7px;background:#1c0c16e6;color:#fff3b0;font:900 10px/14px sans-serif;white-space:nowrap;pointer-events:none}
+.app .actor-ally .lv{bottom:-6px}
+.app .unit-card{width:204px}
+.app .unit-card.wide{width:300px}
+.unit-card .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px 6px;margin:0;font-size:10px;line-height:1.35}
+.unit-card .stats div{display:flex;justify-content:space-between;gap:2px;white-space:nowrap}
+.unit-card .stats dt{color:#d9bfae}.unit-card .stats dd{margin:0;font-weight:900;color:#fff}
+.unit-card .traits{margin:0;padding:0;list-style:none;font-size:10px;line-height:1.35;text-align:center;word-break:keep-all;color:#ffd98a}
+.app .unit-card .evo .btn{justify-content:flex-start;gap:3px;padding:4px 5px;white-space:normal}
+.unit-card .evo-head{display:flex;align-items:center;justify-content:center;gap:3px}
+.app .unit-card .evo .btn .evo-head img{width:36px;height:36px}
+.app .unit-card .evo .stats{grid-template-columns:1fr;width:100%;padding:0 6px}
+.app .unit-card .evo .traits{flex:1;font-size:9.5px}
+.app .unit-card .evo .btn small{width:100%;padding:2px 0;border-radius:6px;background:#e9a52f;color:#2a1000;font-weight:900;text-shadow:none}
+.app .unit-card.wide{top:58px;max-height:calc(100% - 130px)}
+.app .unit-card .stats div,.app .unit-card .stats dt,.app .unit-card .stats dd{font-size:10px;line-height:1.4;margin:0}
+.app .unit-card.wide{top:52px;width:320px;max-height:calc(100% - 122px);gap:4px;padding:6px 7px}
+.app .unit-card.wide .now{padding:2px 24px;font-size:10.5px}
+.app .unit-card.wide .card-close{top:-3px;right:-2px;height:24px}
+.app .unit-card .evo .stats{grid-template-columns:1fr 1fr;gap:0 10px;padding:0 3px}
+.app .unit-card .evo .btn .evo-head img{width:34px;height:34px}
