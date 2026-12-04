@@ -347,3 +347,4 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .landmark .flag{margin:0}
 .app .landmark .flag-base{top:calc(50% + 24px);bottom:auto;width:76px;height:51px}
 @media (max-width:760px){.app .dock i.bench-empty:nth-of-type(n+6){display:none}}
+.app .foot.battlefoot{z-index:3}
