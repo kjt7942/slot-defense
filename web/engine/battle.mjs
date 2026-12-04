@@ -29,9 +29,11 @@ export function buildUnit(u, bonuses = {}) {
 }
 
 // The result contains a complete event stream, including telegraphs before damage.
-export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000 }) {
+export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false }) {
   const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
   let spawn = 0, leaked = 0, tick = 0;
+  // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
+  const kindOf = u => prismSkills && u.fused ? u.kind : '';
   const emit = (type, data = {}) => events.push({ tick, type, ...data });
   const has = p => perks.includes(p);
   function hitUnit(u, amount, ranged = false, source = '') {
@@ -89,10 +91,19 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       const nearest = es.filter(e => alive(e) && Math.abs(e.y-u.y) <= (u.ranged ? 1 : 0) && e.x >= u.x).sort((a,b) => a.x-b.x)[0];
       if (nearest && nearest.x-u.x > u.rng) {
         const front = us.filter(v => alive(v) && v !== u && v.y === u.y && v.x > u.x).sort((a,b) => a.x-b.x)[0];
-        u.x = Math.max(u.x, Math.min(u.x+4, nearest.x-u.rng, front ? front.x-100 : 750));
+        const from = u.x, pace = { guardian: 6, dragoon: 8.2 }[kindOf(u)] || 4;
+        u.x = Math.max(u.x, Math.min(u.x+pace, nearest.x-u.rng, front ? front.x-100 : 750));
+        if (kindOf(u) === 'dragoon') u.charge = Math.min(60, (u.charge || 0) + u.x - from);
       }
       if (u.cd > 0) { u.cd--; continue; }
-      if (u.tr.includes('heal')) {
+      if (kindOf(u) === 'saint') {
+        let healed = false;
+        for (const v of us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.x - u.x) <= 340)) {
+          const amount = Math.min(v.mhp - v.hp, Math.round(v.mhp * .015 + u.atk * (v === u ? .2 : .36)));
+          v.hp += amount; healed = true; emit('heal', { id: v.id, amount, source: String(u.id) });
+        }
+        if (healed) { u.cd = u.spd; continue; }
+      } else if (u.tr.includes('heal')) {
         const target = us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.y - u.y) <= 1).sort((a,b) => a.hp / a.mhp - b.hp / b.mhp)[0];
         if (target) { target.hp = Math.min(target.mhp, target.hp + Math.max(4, Math.round(u.atk * 1.4))); u.cd = u.spd; continue; }
       }
@@ -100,9 +111,23 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       const target = targets[0]; if (!target) continue;
       u.hits++; let atk = u.atk * (u.tr.includes('crit') && u.hits % 4 === 0 ? 2 : 1);
       if (terrain.some(t => t.type === 'lava' && at(u,t))) atk *= has('lavaAttack') ? 1.4 : 1.2;
+      const kind = kindOf(u);
+      if (kind === 'dragoon' && u.charge) { atk *= 1 + u.charge / 150; u.charge = 0; }
+      if (kind === 'ranger' || kind === 'archmage' || kind === 'dragoon') {
+        // 명궁·용기병은 뒤의 적을 꿰뚫고, 대마도사는 방어를 절반 무시하며 넓게 터진다.
+        hitEnemy(target, kind === 'archmage' ? atk + target.def / 2 : atk, String(u.id));
+        const behind = es.filter(e => alive(e) && e !== target && Math.abs(e.y - u.y) <= (u.ranged ? 1 : 0));
+        if (kind === 'archmage') for (const e of behind.filter(e => Math.abs(e.x - target.x) <= 110)) hitEnemy(e, atk * .6, String(u.id));
+        else {
+          const reach = kind === 'ranger' ? 190 : 160;
+          const next = behind.filter(e => e.x > target.x && e.x - target.x < reach).sort((a,b) => a.x - b.x)[0];
+          if (next) hitEnemy(next, atk * .6, String(u.id));
+        }
+      } else {
       hitEnemy(target, atk, String(u.id));
       if (u.tr.includes('pierce') && targets[1]) hitEnemy(targets[1], atk * .6, String(u.id));
       if (u.tr.includes('splash')) for (const e of targets.slice(1).filter(e => Math.abs(e.x - target.x) <= 100)) hitEnemy(e, atk * .6, String(u.id));
+      }
       if (u.tr.includes('aura')) for (const v of us.filter(v => alive(v) && v !== u && Math.abs(v.y-u.y) <= 1)) v.hp = Math.min(v.mhp, v.hp + Math.max(2, Math.round(v.mhp*.03)));
       u.cd = u.spd;
     }
