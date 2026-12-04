@@ -470,3 +470,9 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 .app .game-dialog h2,.app .game-dialog h3{letter-spacing:-.01em;color:#ffe0a0;text-shadow:0 2px 0 #3a1604,0 0 10px #0008}
 .app .game-dialog .btn{font-size:14px;letter-spacing:0;text-shadow:0 1px 0 #2a0a12,0 2px 3px #000c}
 .app .game-dialog .recipes .btn b{font-size:11px}.app .game-dialog .btn small{font-size:11px}.app .game-dialog .recipes .btn small{font-size:9px}
+/* 뽑기 서랍이 열리면 가려지는 재화 중 골드·다이아를 서랍 왼쪽으로 옮겨 보여 준다. */
+.app.spin .hud .track,.app.spin .hud .counter.heart,.app.spin .hud .tool{display:none}
+.app.spin .hud .counter.gold{order:1;margin:0 0 0 4px}
+.app.spin .hud .counter.gem{order:2;margin:0 auto 0 0}
+@media (max-width:800px){.app.spin .hud .counter.gem{display:none}.app.spin .hud .counter{min-width:60px;padding:0 6px;gap:3px}}
+.app.spin .hud .brand{margin:0}

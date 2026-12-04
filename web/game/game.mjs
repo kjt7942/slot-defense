@@ -99,7 +99,7 @@ if(panel==='fusion')return fusionPanel();
 if(panel==='codex')return dialog('도감',codexBody(codexTab,asset,id=>Math.min(2.6,150/(enemyInk[id]||160))));return '';}
 const symbolImg=v=>picture('ui/sym_'+(CLS[v]||'wild'));
 // 스핀·넛지: 상태를 먼저 확정해 저장하고, 상단 재화와 대기석은 릴이 다 멈춘 뒤에 갱신한다.
-function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle();render();return;}spinning=true;render();app.querySelector('.hud').replaceWith(hud);app.querySelector('.foot').replaceWith(foot);
+function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle();render();return;}spinning=true;render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
 const spin=a.type==='spin',cols=spin?[0,1,2]:[a.col],fillers=cols.map(c=>spin?[...Array.from({length:14+c*6},()=>symbolImg(Math.floor(Math.random()*7))),...[0,3,6].map(r=>symbolImg(old[c+r]))]:[symbolImg(old[c+6])]);
 playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle();render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
 // 실행 직후: 진행 중인 캠페인이 있으면 첫 화면을 건너뛰고 그 정비 화면으로 간다.
