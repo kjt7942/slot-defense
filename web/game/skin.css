@@ -435,3 +435,22 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .unit-card.wide .card-close{top:-3px;right:-2px;height:24px}
 .app .unit-card .evo .stats{grid-template-columns:1fr 1fr;gap:0 10px;padding:0 3px}
 .app .unit-card .evo .btn .evo-head img{width:34px;height:34px}
+
+/* 배치 칸: 바닥 사각형 대신 + 표시 */
+.app .floor{display:none}
+.app.prep .tile.deploy::before,.app.prep .tile.deploy.can::before{content:none}
+.app.prep .tile.deploy:not(:has(.unit))::before{content:'+';position:absolute;z-index:2;left:50%;top:auto;bottom:14%;translate:-50% 0;color:#ffe3a8cc;font:900 22px/1 'GameHeavy',sans-serif;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 8px #ffb04799;pointer-events:none}
+.app.prep .tile.deploy.can:not(:has(.unit))::before{color:#eaff9e;font-size:28px;text-shadow:0 0 4px #000,0 0 10px #b8ff4d}
+.app.prep .tile.deploy.drop-on:not(:has(.unit))::before{color:#fff;font-size:36px}
+.app.prep .tile.deploy.selected::after{content:'';position:absolute;z-index:0;left:12%;right:12%;bottom:2%;height:22%;border:2px solid #fff3b0;border-radius:50%;background:#ffe27a40;box-shadow:0 0 10px #ffe27a;pointer-events:none}
+
+/* 게임 글꼴(Noto Sans KR Black, OFL — fonts/LICENSE) */
+@font-face{font-family:'GameHeavy';font-weight:100 900;font-display:swap;src:url('fonts/noto-sans-kr-latin-900-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+2190-21FF}
+@font-face{font-family:'GameHeavy';font-weight:100 900;font-display:swap;src:url('fonts/noto-sans-kr-korean-900-normal.woff2') format('woff2')}
+button,.app button,.app .btn,.app .dock .menu,.app .dock .go,.app .gacha-tab,.app .hud,.app .hud *,.app h2,.app h3,.dock .bench-title,.dock .bench-title b,.dock .bench-unit small,.app .lv,.app .up,.title-head h1,.stage-info b,.settings-head h1,#boot strong,.outcome b,.unit-card .card-head b{font-family:'GameHeavy','Noto Sans CJK KR',sans-serif}
+.app .dock .menu,.app .dock .go,.app .gacha-tab span,.app .hud .tool,.app .btn{letter-spacing:-.02em;text-shadow:-1px -1px 0 #2a0a12,1px -1px 0 #2a0a12,-1px 1px 0 #2a0a12,1px 1px 0 #2a0a12,0 2px 2px #000a}
+.app .dock .menu{font-size:12px}
+.app .dock .go{font-size:18px;color:#fff}
+.app .btn small,.app .btn .stats,.app .btn .traits,.app .btn .stats *{font-family:'Noto Sans CJK KR',sans-serif;text-shadow:0 1px 2px #000;letter-spacing:0}
+.app .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif;text-shadow:none}
+@media (max-width:760px){.app .dock .go{font-size:15px}}

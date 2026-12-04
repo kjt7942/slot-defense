@@ -14,7 +14,7 @@ import { codexBody } from './codex.mjs';
 
 const app = document.querySelector('#app');
 const key = 'slot-defense.game.v3';
-const scales = {sw:.89,sw_a:.89,sw_b:1,bw:.86,bw_a:.8,bw_b:.86,sh:.86,sh_a:.96,sh_b:1,st:1.05,st_a:1.08,st_b:1.08,sp:1.04,sp_a:.98,sp_b:1.04,hs:1.2,hs_a:1.02,hs_b:1.2,pr:1.05,pr_ranger:1.07,pr_archmage:1.05,pr_saint:1.04,pr_guardian:1.08,pr_dragoon:1.5};
+const scales = {sw:.89,sw_a:.89,sw_b:1,bw:.86,bw_a:.8,bw_b:.86,sh:.86,sh_a:.96,sh_b:1,st:.92,st_a:.94,st_b:.94,sp:1.04,sp_a:.98,sp_b:1.04,hs:1.2,hs_a:1.02,hs_b:1.2,pr:1.05,pr_ranger:1.07,pr_archmage:.95,pr_saint:.94,pr_guardian:1.08,pr_dragoon:1.5};
 // Height of the visible drawing in each 256px animation cell (walk frame).
 const enemyInk = {e1:69,e2:81,e3:77,e4:90,e5:133,e6:118,e7:110,e8:130,d1:58,d2:112,d3:111,d4:156,d5:122,j1:159,j2:135,b1:160,b2:168,x3a:107,x3b:170,x3m:189,x3k:202};
 function enemySize(id){const target=['b1','b2','x3k'].includes(id)?105:['e8','d4','j1','j2','x3m'].includes(id)?78:55;return Math.round(target*256/(enemyInk[id]||160));}
