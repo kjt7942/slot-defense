@@ -4,13 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+  <link rel="icon" href="data:,">
   <title>슬롯디펜스</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./game/prototype.css">
+  <link rel="stylesheet" href="./game/game.css">
   <script src="./main.js" type="module"></script>
 </head>
 <body>
-  <main>
+  <main id="app" class="app"></main>
+  <main id="settings" hidden>
+    <button id="settings-close" type="button">닫기</button>
     <section class="intro" aria-labelledby="app-title">
       <h1 id="app-title">슬롯<span>디펜스</span></h1>
       <p>✨ 웹 업데이트가 적용됐어요!</p>

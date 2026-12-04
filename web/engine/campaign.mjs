@@ -1,0 +1,325 @@
+import { CLS } from './data.mjs';
+import { evaluateGrid, nudge, blast, WILD } from './slots.mjs';
+import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
+import { fight } from './battle.mjs';
+import { CAMPAIGNS, COMMON_PERKS } from './campaigns.mjs';
+import { CORES, CORE_IDS, ITEMS, ITEM_IDS } from './economy.mjs';
+
+const findCampaign = id => {
+  const campaign = CAMPAIGNS.find(c => c.id === id);
+  if (!campaign) throw new Error('unknown campaign');
+  return campaign;
+};
+const copy = x => structuredClone(x);
+function random(s) {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let t = s.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const placed = s => s.army.filter(u => u.x != null && u.y != null);
+const hasCore = (s, id) => s.cores.includes(id);
+const itemCount = (s, id) => s.items.filter(item => item === id).length;
+const consumable = item => !!(item.gold || item.gem);
+const itemMaxed = (s, id) => !consumable(ITEMS[id]) && itemCount(s, id) >= 3;
+export const itemSum = (s, key) => ITEM_IDS.reduce((total, id) =>
+  total + (ITEMS[id][key] || 0) * Math.min(3, itemCount(s, id)), 0);
+export const trainCost = (s, cls) => 100 + 65 * s.training[cls] + 4 * s.training[cls] ** 2;
+export const shopRefreshCost = s => 50 + 30 * s.shopRefreshes + 12 * s.shopRefreshes * (s.shopRefreshes - 1);
+export const spinPrice = s => {
+  const free = (hasCore(s, 'dice') ? 1 : 0) + itemSum(s, 'free');
+  if (s.spins < free) return 0;
+  const base = Math.max(10, 26 + 7 * s.spins + Math.floor((s.wave - 1) / 4) - itemSum(s, 'cheap'));
+  return Math.floor(base * (s.discount ? .5 : 1));
+};
+function sample(s, values, count) {
+  const pool = [...values], selected = [];
+  while (selected.length < count && pool.length) {
+    selected.push(pool.splice(Math.floor(random(s) * pool.length), 1)[0]);
+  }
+  return selected;
+}
+function rollShop(s) {
+  s.shop = sample(s, ITEM_IDS.filter(id => !itemMaxed(s, id)), 5);
+  s.bought = [];
+}
+function offerCores(s) {
+  s.coreOffer = sample(s, CORE_IDS.filter(id => !hasCore(s, id)), 3);
+}
+function symbol(s) {
+  const active = s.campaign !== 'forest' ? 6 : s.wave <= 2 ? 4 : s.wave <= 4 ? 5 : 6;
+  const weights = Array(active).fill(10);
+  if (hasCore(s, 'crown')) {
+    const counts = CLS.map(cls => s.army.filter(u => u.cls === cls).length);
+    const best = counts.slice(0, active).indexOf(Math.max(...counts.slice(0, active)));
+    if (counts[best] > 0) weights[best] += 8;
+  }
+  weights.push(hasCore(s, 'clover') ? 6 : 2);
+  let n = Math.floor(random(s) * weights.reduce((a, b) => a + b, 0));
+  for (let i = 0; i < weights.length; i++) {
+    if (n < weights[i]) return i === active ? WILD : i;
+    n -= weights[i];
+  }
+}
+function grid(s) { return Array.from({ length: 9 }, () => symbol(s)); }
+function addUnit(s, cls) {
+  if (s.army.length >= 15 + (hasCore(s, 'compass') ? 1 : 0)) {
+    const candidates = s.army.filter(u => u.lv < maxLevel(u));
+    const same = candidates.filter(u => u.cls === cls).sort((a, b) => b.lv - a.lv)[0];
+    let target = same || candidates.sort((a, b) => a.lv - b.lv)[0];
+    if (!target) {
+      target = s.army.filter(canStar).sort((a, b) =>
+        (b.cls === cls) - (a.cls === cls) || (a.star || 0) - (b.star || 0) ||
+        (b.sxp || 0) - (a.sxp || 0))[0];
+    }
+    if (target) absorb({ cls, lv: 1, tr: [] }, target);
+    else s.gold += 50;
+    return false;
+  }
+  const pos = Array.from({length:12},(_,i)=>({x:3-Math.floor(i/3), y:i%3})).find(p => !placed(s).some(u => u.x === p.x && u.y === p.y));
+  const deploy = placed(s).length < 9 && pos;
+  s.army.push({ id:s.nextId++, cls, lv:1, evo:'', tr:[], x:deploy ? pos.x : null,
+    y:deploy ? pos.y : null, hpx: hasCore(s, 'anvil') ? 120 : 100 });
+  return true;
+}
+function terrainFor(s, c) {
+  const seed = ((s.seed ^ Math.imul(CAMPAIGNS.indexOf(c)+1, 0x9e3779b1)) >>> 0);
+  const temp = {rng:seed}, cells = Array.from({length:12},(_,i)=>({x:i%4,y:Math.floor(i/4)})), out=[];
+  while (out.length < c.terrainCount) {
+    const p=cells.splice(Math.floor(random(temp)*cells.length),1)[0];
+    const index=(p.y*4+p.x+(c.id==='volcano'?s.wave-1:0))%12;
+    out.push({ x:index%4, y:Math.floor(index/4), type:c.terrain });
+  }
+  return out;
+}
+function payout(s, cost = 0) {
+  const result = evaluateGrid(s.grid);
+  const previous = s.lastWin;
+  if (result.jack >= 0) addUnit(s, 'pr');
+  for (const [index, line] of result.lines.entries()) {
+    const cls = CLS[line.cls];
+    addUnit(s, cls);
+    if (hasCore(s, 'horseshoe')) s.gold += 30;
+    if (hasCore(s, 'lantern') && s.lastWin === cls) addUnit(s, cls);
+    if (index === 0 && s.perks.includes('chain') && previous === cls) addUnit(s, cls);
+    s.lastWin = cls;
+  }
+  if (!result.lines.length && hasCore(s, 'mirror')) {
+    const counts = s.grid.map(symbol => s.grid.filter(value => value === symbol).length);
+    if (counts.some(count => count >= 4)) s.gem++;
+  }
+  if (!result.lines.length && s.perks.includes('refund') && !s.refunded) {
+    s.gold += cost;
+    s.refunded = true;
+  }
+  return result;
+}
+function resolveGrid(s) {
+  if (!s.pending) return;
+  const before = copy(s.army), gold = s.gold, gem = s.gem;
+  const result = payout(s, s.pendingCost);
+  const previous = new Map(before.map(u => [u.id, u]));
+  s.lastPayout = {
+    grid: [...s.grid], lines: result.lines, jack: result.jack,
+    recruited: s.army.filter(u => !previous.has(u.id)).map(u => ({id:u.id, cls:u.cls})),
+    absorbed: s.army.filter(u => {
+      const old = previous.get(u.id);
+      return old && (old.lv !== u.lv || old.star !== u.star || old.sxp !== u.sxp);
+    }).map(u => ({id:u.id, cls:u.cls})),
+    gold: s.gold - gold, gem: s.gem - gem
+  };
+  s.pending = false;
+  s.pendingCost = 0;
+}
+function start(s, id) {
+  resolveGrid(s);
+  const c = findCampaign(id);
+  s.cores = [];
+  s.campaign = id;
+  s.wave = 1;
+  Object.assign(s, {
+    campaign: id, wave: 1, gold: 450, castle: 5, perks: [], offer: null,
+    attempts: 0, replay: !!s.cleared[id], refunded: false, blastUsed: false,
+    nudges: 1, spins: 0, discount: false, lastWin: null, grid: grid(s),
+    terrain: terrainFor(s, c), lastBattle: null, pending: false, pendingCost: 0,
+    coreOffer: null, shopRefreshes: 0
+  });
+  rollShop(s);
+}
+export function createGame(seed = 1) {
+  if (!Number.isInteger(seed)) throw new Error('integer seed required');
+  const s = { version:3, seed:seed>>>0, rng:seed>>>0, nextId:1, army:[], campaign:null,
+    cleared:{}, history:[], cores:[], items:[], gem:1,
+    training:Object.fromEntries(CLS.map(cls => [cls, 0])) };
+  for (const cls of ['sw','bw']) addUnit(s,cls);
+  return s;
+}
+function waveEnemies(s,c) {
+  const wave = s.wave, count = 2 + Math.floor(wave * .6), out=[];
+  for (let i = 0; i < count; i++) {
+    const enemyIndex = (wave - 1 + i) % Math.min(c.normals.length, 2 + Math.floor(wave / 2));
+    const healthMultiplier = c.id === 'volcano' ? 6 : c.id === 'dungeon' ? 2.3 : 1;
+    const attackMultiplier = c.id === 'volcano' ? 3.2 : c.id === 'dungeon' ? 1.7 : 1;
+    out.push({
+      id: c.normals[enemyIndex], y: i % 3,
+      hpScale: c.scale * (.55 + wave * .025) * healthMultiplier,
+      atkScale: c.scale * .65 * attackMultiplier
+    });
+  }
+  if (wave === 5 || wave === 10) {
+    const bossMultiplier = c.id === 'volcano' ? 3 : c.id === 'dungeon' ? 1.7 : 1;
+    out.push({id:wave===5?c.mid:c.boss, y:wave%3,
+      hpScale:c.scale * .08 * bossMultiplier, atkScale:c.scale * .4 * bossMultiplier});
+  }
+  return out;
+}
+function options(s,c) {
+  const pool = [...c.perks,...COMMON_PERKS].filter(p=>!s.perks.includes(p)), out=[];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(random(s)*pool.length),1)[0]);
+  return out;
+}
+function apply(s,a) {
+  if (!a || typeof a.type !== 'string') throw new Error('invalid action');
+  if (a.type === 'start') { start(s,a.campaign); return; }
+  if (!s.campaign) throw new Error('start campaign first');
+  const c = findCampaign(s.campaign);
+  if (s.offer && a.type !== 'perk') throw new Error('choose perk');
+  if (s.coreOffer && !['core','rerollCore'].includes(a.type)) throw new Error('choose core');
+  if (s.wave > 10 && !['core','rerollCore'].includes(a.type)) throw new Error('campaign complete');
+  const unit = id => { const u=s.army.find(u=>u.id===id); if(!u) throw new Error('unknown unit'); return u; };
+  switch(a.type) {
+    case 'perk': if (!s.offer?.includes(a.perk)) throw new Error('invalid perk'); s.perks.push(a.perk); s.offer=null; break;
+    case 'move': {
+      const u=unit(a.id);
+      if (a.x === null && a.y === null) { u.x=null; u.y=null; break; }
+      const invalidPosition = !Number.isInteger(a.x) || a.x < 0 || a.x > 3 ||
+        !Number.isInteger(a.y) || a.y < 0 || a.y > 2;
+      const occupied = placed(s).some(v => v !== u && v.x === a.x && v.y === a.y);
+      if (invalidPosition || occupied || (u.x === null && placed(s).length >= 9)) {
+        throw new Error('invalid position');
+      }
+      u.x=a.x; u.y=a.y; break;
+    }
+    case 'spin': {
+      resolveGrid(s);
+      const cost = spinPrice(s);
+      if (s.gold < cost) throw new Error('gold');
+      s.gold -= cost;
+      s.spins++;
+      s.discount = false;
+      s.grid = grid(s);
+      s.pending = true;
+      s.pendingCost = cost;
+      break;
+    }
+    case 'nudge':
+      if (!s.pending) throw new Error('no pending spin');
+      if (s.nudges <= 0) throw new Error('no nudge');
+      s.grid = nudge(s.grid, a.col, a.dir);
+      s.nudges--;
+      break;
+    case 'blast': {
+      if(!s.pending) throw new Error('no pending spin');
+      if(s.blastUsed) throw new Error('blast used');
+      if(!Number.isInteger(a.index) || a.index < 0 || a.index > 8) throw new Error('invalid index');
+      if(s.grid[a.index] === WILD) throw new Error('cannot blast wild');
+      s.grid = blast(s.grid, a.index, symbol(s));
+      s.blastUsed = true;
+      break;
+    }
+    case 'resolve': resolveGrid(s); break;
+    case 'buy': {
+      const id = s.shop[a.index], item = ITEMS[id];
+      if (!item || s.bought.includes(a.index) || itemMaxed(s, id)) throw new Error('invalid item');
+      if (s.gold < item.g || s.gem < item.m) throw new Error('cost');
+      s.gold += (item.gold || 0) - item.g;
+      s.gem += (item.gem || 0) - item.m;
+      s.bought.push(a.index);
+      if (!consumable(item)) s.items.push(id);
+      break;
+    }
+    case 'shopRefresh': {
+      const cost = shopRefreshCost(s);
+      if (s.gold < cost) throw new Error('gold');
+      s.gold -= cost;
+      s.shopRefreshes++;
+      rollShop(s);
+      break;
+    }
+    case 'train': {
+      if (!CLS.includes(a.cls) || s.training[a.cls] >= 35) throw new Error('invalid training');
+      const cost = trainCost(s, a.cls);
+      if (s.gold < cost) throw new Error('gold');
+      s.gold -= cost;
+      s.training[a.cls]++;
+      break;
+    }
+    case 'core': {
+      if (!s.coreOffer?.includes(a.core) || !CORES[a.core]) throw new Error('invalid core');
+      s.cores.push(a.core);
+      if (a.core === 'hourglass') s.nudges++;
+      s.coreOffer = null;
+      break;
+    }
+    case 'rerollCore': {
+      if (!s.coreOffer || s.gem < 1) throw new Error('gem');
+      s.gem--;
+      offerCores(s);
+      break;
+    }
+    case 'absorb': { const src=unit(a.source), dst=unit(a.target); absorb(src,dst); s.army.splice(s.army.indexOf(src),1); if(s.perks.includes('absorbDiscount')) s.discount=true; break; }
+    case 'evolve': evolve(unit(a.id),a.choice); break;
+    case 'fuse': {
+      if (!Array.isArray(a.ids)) throw new Error('invalid materials');
+      const materials = a.ids.map(unit);
+      const result = fuse(materials, a.kind, s.nextId, s.army);
+      s.nextId++;
+      const ids = new Set(a.ids);
+      s.army = s.army.filter(u => !ids.has(u.id));
+      s.army.push({ ...result, xp: 0 });
+      break;
+    }
+    case 'battle': {
+      resolveGrid(s);
+      if (!placed(s).length) throw new Error('no deployed units');
+      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks,
+        bonuses:{ atk:itemSum(s,'atk')+(hasCore(s,'banner')?12:0), hp:itemSum(s,'hp'),
+          def:itemSum(s,'def'), spd:itemSum(s,'spd'), training:s.training }});
+      s.lastBattle=result; s.attempts++;
+      const factor = s.replay ? .5 : 1;
+      const reward = 150 + 30 * (s.wave - 1);
+      const modifiedReward = reward * (1 + itemSum(s, 'bonus') / 100);
+      s.gold += Math.floor(modifiedReward * factor * (result.win ? 1 : .5));
+      if (!result.win) {
+        s.castle = Math.max(0, s.castle - result.leaked);
+        if (!s.castle) s.castle = 5;
+        s.spins = 0;
+        s.nudges = 1 + (hasCore(s, 'hourglass') ? 1 : 0);
+        s.shopRefreshes = 0;
+        rollShop(s);
+        break;
+      }
+      if (s.wave > 1 && (s.wave - 1) % 2 === 0) s.gem++;
+      if (hasCore(s, 'gemstone')) s.gem++;
+      const finished=s.wave; s.wave++; s.attempts=0; s.refunded=false; s.blastUsed=false; s.nudges=1; s.spins=0; s.terrain=terrainFor(s,c);
+      if(finished===3 || finished===7) s.offer=options(s,c);
+      s.nudges = 1 + (hasCore(s, 'hourglass') ? 1 : 0);
+      if (hasCore(s, 'skull_coin') && finished < 10) s.gold += 45;
+      s.shopRefreshes = 0;
+      rollShop(s);
+      if (finished === 5 || finished === 10) offerCores(s);
+      if(finished===10) s.cleared[c.id]=true;
+      break;
+    }
+    default: throw new Error('unknown action');
+  }
+}
+export function act(state, action) {
+  const s=copy(state); apply(s,action); s.history.push(copy(action)); return s;
+}
+export function save(state) { return {version:3,seed:state.seed,actions:copy(state.history)}; }
+export function replay(record) {
+  if(record.version!==3 || !Array.isArray(record.actions)) throw new Error('invalid save');
+  return record.actions.reduce((state,action)=>act(state,action),createGame(record.seed));
+}

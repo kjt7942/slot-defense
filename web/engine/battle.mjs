@@ -1,0 +1,155 @@
+import { CLASSES, EVO, PRISM, PRISM_RECIPES, ENEMIES } from './data.mjs';
+import { levelMultiplier } from './growth.mjs';
+
+export const TICKS_PER_SECOND = 10;
+const alive = u => u.hp > 0;
+const cell = x => Math.max(0, Math.min(7, Math.floor(x / 100)));
+const at = (a, b) => a.y === b.y && cell(a.x) === b.x;
+const damage = (atk, def) => Math.max(1, Math.round(atk - def));
+
+export function buildUnit(u, bonuses = {}) {
+  const base = u.fused ? { ...PRISM_RECIPES[u.kind], ...u.fusionPower } : u.cls === 'pr' ? PRISM : CLASSES[u.cls];
+  if (!base) throw new Error('unknown unit');
+  const evo = u.evo ? EVO[u.cls]?.[u.evo] : null;
+  const tr = [base.trait, ...(u.tr || []), ...(evo?.tr || [])];
+  const levels = u.fused ? u.fused.map(cls => bonuses.training?.[cls] || 0) : [bonuses.training?.[u.cls] || 0];
+  const training = 1 + .04 * levels.reduce((a, b) => a + b, 0) / levels.length;
+  const mul = levelMultiplier(u.lv || 1) / 100 * (1 + .1 * (u.star || 0)) * training;
+  const mhp = Math.round(base.hp * mul * (evo?.hp || 100) / 100 * (1 + (bonuses.hp || 0) / 100) * (u.hpx || 100) / 100);
+  return {
+    ...u, x: u.x * 100 + 50, mhp, hp: mhp,
+    atk: Math.round(base.atk * mul * (evo?.atk || 100) / 100 * (1 + (bonuses.atk || 0) / 100)),
+    def: base.def + (bonuses.def || 0) + tr.filter(t => t === 'guard').length * 2,
+    spd: Math.max(2, Math.round(base.spd * (evo?.spd || 100) / 100 *
+      (1 - (bonuses.spd || 0) / 100) * (tr.includes('swift') ? .85 : 1))),
+    rng: base.rng * (evo?.rng || 100) / 100 / 10,
+    ranged: ['ranged', 'magic', 'support'].includes(base.role) || base.rng * (evo?.rng || 100) / 100 > 1500,
+    tr, cd: 0, hits: 0
+  };
+}
+
+// The result contains a complete event stream, including telegraphs before damage.
+export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000 }) {
+  const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
+  let spawn = 0, leaked = 0, tick = 0;
+  const emit = (type, data = {}) => events.push({ tick, type, ...data });
+  const has = p => perks.includes(p);
+  function hitUnit(u, amount, ranged = false, source = '') {
+    if (!alive(u)) return;
+    let n = amount;
+    if (ranged && terrain.some(t => t.type === 'bush' && at(u, t))) n *= has('bush') ? .5 : .75;
+    n = damage(n, u.def); u.hp -= n; emit('damageUnit', { id: u.id, amount: n, source });
+  }
+  function hitEnemy(e, amount, source = '') {
+    if (!alive(e)) return;
+    let n = damage(amount, e.def), blocked = Math.min(e.shield, n);
+    e.shield -= blocked; e.hp -= n - blocked;
+    emit('damageEnemy', { id: e.i, amount: n - blocked, source });
+    if (!alive(e)) emit('kill', { id: e.i });
+  }
+  function spawnEnemy(spec, index) {
+    const base = ENEMIES[spec.id]; if (!base) throw new Error('unknown enemy');
+    const mhp = Math.max(1, Math.round(base.hp * (spec.hpScale ?? 1)));
+    const e = {
+      ...base, i: index, x: 795, y: spec.y ?? index % 3, mhp, hp: mhp,
+      atk: Math.round(base.atk * (spec.atkScale ?? 1)),
+      shield: base.ability === 'shield' ? Math.floor(mhp * .08) : 0,
+      cd: 0, hits: 0, age: 0, pending: null
+    };
+    es.push(e); emit('spawn', { id: index, enemy: e.id, y: e.y });
+  }
+  function attack(e, u, multiplier = 1) {
+    const rage = e.ability === 'rage' && e.hp * 2 <= e.mhp ? 1.5 : 1;
+    hitUnit(u, e.atk * multiplier * rage, e.rng > 1500, e.id);
+    if (u.tr.includes('thorns') && Math.abs(e.x - u.x) <= 100) hitEnemy(e, e.atk * .4, 'thorns');
+  }
+  function rectangle() {
+    let best = { x: 0, y: 0, count: -1 };
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) {
+      const count = us.filter(u => alive(u) && u.y >= y && u.y <= y + 1 && cell(u.x) >= x && cell(u.x) <= x + 1).length;
+      if (count > best.count) best = { x, y, count };
+    }
+    return best;
+  }
+  for (tick = 1; tick <= maxTicks; tick++) {
+    if (spawn < enemies.length && (tick - 1) % 15 === 0) { spawnEnemy(enemies[spawn], spawn); spawn++; }
+    if (tick % 40 === 30) for (const t of terrain.filter(t => t.type === 'trap')) emit('telegraph', { kind: 'trap', x: t.x, y: t.y, at: tick + 10 });
+    if (tick % 40 === 0) for (const t of terrain.filter(t => t.type === 'trap')) {
+      for (const u of us.filter(u => alive(u) && at(u, t))) if (!has('trapImmune')) hitUnit(u, u.mhp * .06 + u.def, false, 'trap');
+      if (has('trapEnemies')) for (const e of es.filter(e => alive(e) && at(e, t))) hitEnemy(e, e.mhp * .06 + e.def, 'trap');
+    }
+    if (tick % 10 === 0 && !has('lavaImmune')) {
+      for (const t of terrain.filter(t => t.type === 'lava')) {
+        for (const u of us.filter(u => alive(u) && at(u, t))) {
+          hitUnit(u, u.mhp * .02 + u.def, false, 'lava');
+        }
+      }
+    }
+    for (const u of us.filter(alive)) {
+      const nearest = es.filter(e => alive(e) && Math.abs(e.y-u.y) <= (u.ranged ? 1 : 0) && e.x >= u.x).sort((a,b) => a.x-b.x)[0];
+      if (nearest && nearest.x-u.x > u.rng) {
+        const front = us.filter(v => alive(v) && v !== u && v.y === u.y && v.x > u.x).sort((a,b) => a.x-b.x)[0];
+        u.x = Math.max(u.x, Math.min(u.x+4, nearest.x-u.rng, front ? front.x-100 : 750));
+      }
+      if (u.cd > 0) { u.cd--; continue; }
+      if (u.tr.includes('heal')) {
+        const target = us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.y - u.y) <= 1).sort((a,b) => a.hp / a.mhp - b.hp / b.mhp)[0];
+        if (target) { target.hp = Math.min(target.mhp, target.hp + Math.max(4, Math.round(u.atk * 1.4))); u.cd = u.spd; continue; }
+      }
+      const targets = es.filter(e => alive(e) && Math.abs(e.y - u.y) <= (u.ranged ? 1 : 0) && e.x >= u.x - 20 && e.x - u.x <= u.rng).sort((a,b) => a.x - b.x || a.i - b.i);
+      const target = targets[0]; if (!target) continue;
+      u.hits++; let atk = u.atk * (u.tr.includes('crit') && u.hits % 4 === 0 ? 2 : 1);
+      if (terrain.some(t => t.type === 'lava' && at(u,t))) atk *= has('lavaAttack') ? 1.4 : 1.2;
+      hitEnemy(target, atk, String(u.id));
+      if (u.tr.includes('pierce') && targets[1]) hitEnemy(targets[1], atk * .6, String(u.id));
+      if (u.tr.includes('splash')) for (const e of targets.slice(1).filter(e => Math.abs(e.x - target.x) <= 100)) hitEnemy(e, atk * .6, String(u.id));
+      if (u.tr.includes('aura')) for (const v of us.filter(v => alive(v) && v !== u && Math.abs(v.y-u.y) <= 1)) v.hp = Math.min(v.mhp, v.hp + Math.max(2, Math.round(v.mhp*.03)));
+      u.cd = u.spd;
+    }
+    for (const e of es.filter(alive)) {
+      e.age++;
+      if (e.ability === 'regen' && e.age % 12 === 0) e.hp = Math.min(e.mhp, e.hp + Math.max(1, Math.floor(e.mhp / 100)));
+      if (e.ability === 'slow' && e.age % 18 === 0) for (const u of us.filter(u => alive(u) && Math.abs(u.y-e.y) <= 1 && Math.abs(u.x-e.x) <= 150)) u.cd += 2;
+      if (e.pending && tick >= e.pending.at) {
+        const p = e.pending; e.pending = null;
+        for (const u of us.filter(u => alive(u) && (p.kind === 'line' ? u.y === p.y : u.y >= p.y && u.y <= p.y+1 && cell(u.x) >= p.x && cell(u.x) <= p.x+1))) attack(e, u, 1.25);
+        emit('bossAttack', { enemy: e.id, kind: p.kind });
+      }
+      if (e.cd > 0) { e.cd--; continue; }
+      const inLane = us.filter(u => alive(u) && u.y === e.y && u.x <= e.x + 20).sort((a,b) => b.x-a.x || a.id-b.id);
+      let target = e.id === 'd1' ? inLane[inLane.length - 1] : inLane[0];
+      if (target && e.x - target.x <= (e.id === 'd1' ? 800 : e.rng / 10)) {
+        e.hits++; e.cd = e.spd;
+        if (e.id === 'b1' || e.id === 'x3m' || e.id === 'x3k') {
+          const area = e.id === 'b1' ? { kind:'line', y:target.y } : { kind:'area', ...rectangle() };
+          e.pending = { ...area, at: tick + 10 }; emit('telegraph', { enemy:e.id, ...e.pending });
+        } else if (e.id === 'j2') {
+          const rows = [0,1,2].map(y => ({y, x: Math.max(-1, ...us.filter(u => alive(u) && u.y === y).map(u => u.x))})).filter(r => r.x >= 0).sort((a,b) => a.x-b.x || a.y-b.y);
+          if (rows[0]) {
+            e.y = rows[0].y;
+            target = us.filter(u => alive(u) && u.y === e.y).sort((a,b) => b.x-a.x)[0];
+            attack(e, target);
+            target.x = Math.max(50, target.x - 100);
+            emit('bossAttack', { enemy: e.id, kind: 'charge', target: target.id });
+          }
+        } else if (e.id === 'b2') {
+          const rear = us.filter(alive).sort((a,b) => a.x-b.x || a.hp-b.hp);
+          const minX = rear[0]?.x; target = rear.filter(u => u.x === minX).sort((a,b) => a.hp-b.hp)[0] || target;
+          attack(e,target,1.5); emit('bossAttack',{enemy:e.id,kind:'fireball',target:target.id});
+        } else { attack(e,target,e.id === 'j1' && e.hits % 3 === 0 ? 2 : 1); if (e.id === 'j1' && e.hits % 3 === 0) emit('bossAttack',{enemy:e.id,kind:'smash'}); }
+      } else if (!e.pending) {
+        e.x -= Math.max(1, e.mv / 10);
+        if (e.x <= 0) { e.hp = 0; leaked += e.leak; emit('leak', { id:e.i, amount:e.leak }); }
+      }
+    }
+    // A frame is an observation of the simulation, not another source of
+    // combat rules.  Keeping it in the event stream lets clients replay the
+    // actual movement, healing, damage and deaths without approximating them.
+    emit('frame', {
+      units: us.map(u => ({ id: u.id, x: u.x, y: u.y, hp: u.hp, mhp: u.mhp })),
+      enemies: es.map(e => ({ id: e.i, enemy: e.id, x: e.x, y: e.y, hp: e.hp, mhp: e.mhp, shield: e.shield }))
+    });
+    if (leaked || (spawn === enemies.length && !es.some(alive))) break;
+  }
+  return { win: !leaked && tick <= maxTicks, leaked, ticks: Math.min(tick,maxTicks), units: us, enemies: es, events };
+}

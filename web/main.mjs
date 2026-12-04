@@ -1,5 +1,6 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import './game/game.mjs';
 import {
   APK_URL, MANIFEST_FILE, RELEASE_API, assetUrl, compareVersions,
   isVersion, latestWebRelease, updateDecision,
