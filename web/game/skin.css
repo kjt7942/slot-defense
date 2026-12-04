@@ -242,3 +242,4 @@
 .app.prep .tile.deploy{border:0;box-shadow:none;background:url('../img/ui3/pad.webp') center/100% 100% no-repeat}
 .app.prep .tile.can{background-color:#8fd16040;box-shadow:0 0 10px #d6ff8a;border-radius:14px}
 .app.prep .tile.selected{background-color:#ffe98a55;box-shadow:0 0 14px #ffe98a;border-radius:14px}
+.reward-note{margin:-6px 0 8px;text-align:center;font-size:12px;color:#d9c9d3}
