@@ -14,7 +14,7 @@ import { codexBody } from './codex.mjs';
 
 const app = document.querySelector('#app');
 const key = 'slot-defense.game.v3';
-const scales = {sw:.89,sw_a:.89,sw_b:1,bw:.86,bw_a:.8,bw_b:.86,sh:.86,sh_a:.96,sh_b:1,st:.92,st_a:.94,st_b:.94,sp:1.04,sp_a:.98,sp_b:1.04,hs:1.06,hs_a:.92,hs_b:1.06,pr:1.05,pr_ranger:1.07,pr_archmage:.95,pr_saint:.94,pr_guardian:1.08,pr_dragoon:1.33};
+const scales = {sw:.89,sw_a:.87,sw_b:.9,bw:.84,bw_a:.82,bw_b:.86,sh:.87,sh_a:.89,sh_b:.76,st:.92,st_a:.92,st_b:1,sp:1.01,sp_a:.93,sp_b:.91,hs:.96,hs_a:.95,hs_b:1.01,pr:.92,pr_ranger:.95,pr_archmage:.92,pr_saint:.95,pr_guardian:.92,pr_dragoon:1.22};
 // 그림 칸 안에서 발 중심이 가운데보다 벗어난 비율(시트에서 측정). 배치 칸에서 이만큼 되돌린다.
 const footOffset = {sw:.021,sw_a:.053,bw:.033,bw_a:.016,bw_b:.025,sh:.016,sh_a:.01,sp_a:.01,sp_b:.02,st_b:.018,hs:.031,pr:.033,pr_archmage:-.102,pr_dragoon:-.061,pr_saint:-.053};
 // Height of the visible drawing in each 256px animation cell (walk frame).
