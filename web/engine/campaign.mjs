@@ -186,7 +186,7 @@ function apply(s,a) {
   const c = findCampaign(s.campaign);
   if (s.offer && a.type !== 'perk') throw new Error('choose perk');
   // 자동 진행은 코어 선택을 미루고 전투를 이어 갈 수 있다.
-  if (s.coreOffer && !['core','rerollCore','battle'].includes(a.type)) throw new Error('choose core');
+  if (s.coreOffer && !['perk','core','rerollCore','battle'].includes(a.type)) throw new Error('choose core');
   if (s.wave > 10 && !['core','rerollCore'].includes(a.type)) throw new Error('campaign complete');
   const unit = id => { const u=s.army.find(u=>u.id===id); if(!u) throw new Error('unknown unit'); return u; };
   switch(a.type) {

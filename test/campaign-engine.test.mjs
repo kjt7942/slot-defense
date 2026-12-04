@@ -47,3 +47,13 @@ test('코어 선택을 미룬 채 전투할 수 있다', () => {
   ok(next.lastBattle);
   deepStrictEqual(next.coreOffer, s.coreOffer);
 });
+
+test('퍽과 미룬 코어 선택이 겹쳐도 퍽, 코어 순서로 풀린다', () => {
+  let s = act(createGame(1), { type: 'start', campaign: 'forest' });
+  s.coreOffer = ['banner', 'clover', 'gemstone'];
+  s.offer = ['a', 'b', 'c'];
+  s = act(s, { type: 'perk', perk: 'a' });
+  strictEqual(s.offer, null);
+  s = act(s, { type: 'core', core: 'banner' });
+  strictEqual(s.coreOffer, null);
+});
