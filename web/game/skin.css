@@ -492,3 +492,14 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 .app .game-dialog .train .btn small{font-size:10px;line-height:1.35}
 .app .game-dialog .train .cost{display:flex;align-items:center;justify-content:center;gap:3px;width:90%;margin-top:3px;padding:2px 0;border:1px solid #d99a3d;border-radius:8px;background:#160912;color:#ffe0a0}
 .app .game-dialog .train .cost img{width:14px;height:14px}
+/* 결과 창의 멈춤 이유 안내와 퍽 선택 */
+.app .outcome-status{margin:0 0 8px;padding:6px 10px;border-radius:10px;font-size:13px;word-break:keep-all}
+.app .outcome-status.stop{border:2px solid #ffb02e;background:#4a2a06;color:#ffe49a}
+.app .outcome-status.go{color:#b9f08a}
+.app .outcome.choosing{width:min(520px,92vw);max-height:96%;overflow:auto;padding:10px 14px}
+.app .outcome.choosing>p:not(.outcome-status){display:none}
+.app .outcome-perks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 6px}
+.app .outcome-perks .btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:5px 3px;font-size:12px}
+.app .outcome-perks img.card-art{width:38px;height:38px;object-fit:contain}
+.app .outcome-perks small{font-size:10px;line-height:1.3;word-break:keep-all}
+@media (max-height:350px){.app .outcome:not(.choosing){padding:14px 20px}.app .outcome-perks img.card-art{width:28px;height:28px}.app .outcome.choosing .auto{margin-bottom:4px}}
