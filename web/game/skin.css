@@ -32,9 +32,9 @@
 .tile.can:before{content:'+';position:absolute;top:auto;bottom:6%;font-size:18px}
 .app.prep .tile.selected{outline:0;border-color:#fff;background:#ffe98a66;box-shadow:0 0 10px #ffe98a,inset 0 0 12px #fff6}
 .app .tile.bush::after,.app .tile.trap::after,.app .tile.lava::after{content:'';position:absolute;inset:auto 4% 0;height:48%;border:0;border-radius:0;box-shadow:none;opacity:1;transform:none;animation:none;mix-blend-mode:normal;filter:none;z-index:1;background:center bottom/contain no-repeat}
-.app .tile.bush::after{background-image:url('../img/terrain/bush.svg')}
-.app .tile.trap::after{background-image:url('../img/terrain/trap.svg')}
-.app .tile.lava::after{background-image:url('../img/terrain/lava.svg')}
+.app .tile.bush::after{background-image:url('../img/terrain/bush.webp')}
+.app .tile.trap::after{background-image:url('../img/terrain/trap.webp')}
+.app .tile.lava::after{background-image:url('../img/terrain/lava.webp')}
 .app .landmark{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;font-weight:800}
 .app .landmark img{width:66px;height:96px}
 .app .landmark .flag{position:absolute;left:-12px;top:0;width:30px;height:60px}
@@ -237,3 +237,8 @@
 .app .title-foot .btn{min-width:96px;min-height:40px}
 @keyframes bossIdle{0%{background-position:0 100%}25%{background-position:33.333% 100%}50%,100%{background-position:0 100%}}
 @keyframes stageNow{from{box-shadow:0 0 0 2px #2a1204,0 0 6px #ffd24d66}to{box-shadow:0 0 0 2px #2a1204,0 0 20px 4px #ffd24dcc}}
+
+/* 배치 칸: 그린 바닥 발판. 선택·배치 가능 상태만 색과 빛으로 구분한다 */
+.app.prep .tile.deploy{border:0;box-shadow:none;background:url('../img/ui3/pad.webp') center/100% 100% no-repeat}
+.app.prep .tile.can{background-color:#8fd16040;box-shadow:0 0 10px #d6ff8a;border-radius:14px}
+.app.prep .tile.selected{background-color:#ffe98a55;box-shadow:0 0 14px #ffe98a;border-radius:14px}
