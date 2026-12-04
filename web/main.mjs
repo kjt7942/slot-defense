@@ -100,7 +100,6 @@ async function start() {
   // The counter and version UI are ready. Acknowledge the bundle before any network request.
   await CapacitorUpdater.notifyAppReady();
 
-  const failed = await CapacitorUpdater.getFailedUpdate();
   const failedVersions = new Set();
   try {
     const saved = JSON.parse(localStorage.getItem(failedKey) ?? '[]');
@@ -108,8 +107,15 @@ async function start() {
   } catch {
     // A failed-bundle record from the native updater is still available for this launch.
   }
-  if (isVersion(failed?.bundle?.version)) {
-    failedVersions.add(failed.bundle.version);
+  let failedVersion;
+  try {
+    const failed = await CapacitorUpdater.getFailedUpdate();
+    failedVersion = failed?.bundle?.version;
+  } catch (error) {
+    console.warn('Failed to read the native update history', error);
+  }
+  if (isVersion(failedVersion)) {
+    failedVersions.add(failedVersion);
     try {
       localStorage.setItem(failedKey, JSON.stringify([...failedVersions]));
     } catch {

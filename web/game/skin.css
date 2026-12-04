@@ -62,7 +62,7 @@
 .app .drawer-symbol.win{background:url('../img/ui/cell_win.webp') center/100% 100% no-repeat #ffe9a0;box-shadow:0 0 12px 2px #ffd24d;z-index:2}
 .cab-badge{position:absolute;top:17.6%;width:23%;height:7%;display:grid;place-items:center;font-size:10px;font-weight:900;color:#ffe6a8;text-shadow:0 2px 2px #000;white-space:nowrap}
 .cab-badge.left{left:13%}.cab-badge.right{left:64%}
-.app .cab-arrow{position:absolute;width:17%;min-height:0;padding:0;border:0;background:url('../img/ui3/arrow_down.webp') center/100% 100% no-repeat;z-index:3}
+.app .cab-arrow{position:absolute;width:17%;min-width:44px;min-height:0;padding:0;border:0;background:url('../img/ui3/arrow_down.webp') center/100% 100% no-repeat;z-index:3}
 .app .cab-arrow.down{top:82.8%;height:8.6%}
 .app .cab-arrow.c0{left:22%}.app .cab-arrow.c1{left:41.6%}.app .cab-arrow.c2{left:61.2%}
 .app .cab-lever{position:absolute;right:-1%;top:30%;width:13%;height:42%;min-height:0;padding:0;border:0;background:url('../img/ui3/lever.webp') center bottom/contain no-repeat;z-index:3}
@@ -155,17 +155,20 @@
 .app .outcome{min-width:320px}.outcome .auto{justify-content:center;margin-bottom:10px}
 .outcome-actions{display:flex;justify-content:flex-end;gap:8px}.app .outcome-actions .btn{min-width:110px}
 /* 도감 */
-.codex-tabs{display:flex;gap:6px;justify-content:center}.app .codex-tabs .btn{min-width:110px}
-.codex-body{margin-top:8px;max-height:calc(100dvh - 210px);overflow:auto}
-.codex-body h3{margin:8px 0 4px;color:#ffe0a0;font-size:14px}
-.codex-tree{display:flex;align-items:center;gap:8px;padding:6px;border-bottom:1px solid #c99a4e55}
-.codex-tree>div{display:flex;gap:8px;flex:1}.codex-tree>figure,.codex-tree>div>figure{flex:1}
+.codex-tabs,.compact-nav{display:flex;gap:5px;justify-content:center}
+.app .codex-tabs .btn{flex:1;max-width:140px}
+.app .compact-nav .btn{flex:1;min-width:0;min-height:40px;padding:3px;font-size:11px;white-space:normal;word-break:keep-all}
+.codex-body{display:grid;gap:6px;margin-top:7px}
+.codex-tree{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,2fr);align-items:center;gap:6px}
+.codex-tree.codex-recipe{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.4fr)}
+.codex-tree>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .codex-tree em{font-style:normal;font-size:11px;color:#f4d28d;text-align:center}
-.codex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}
-.codex-card{display:flex;align-items:center;gap:6px;margin:0;padding:3px 6px;border:1px solid #c99a4e66;border-radius:8px;background:#160912aa;min-width:0}
-.codex-card .unit{flex:none;width:64px;height:64px;background-size:400% 300%;background-repeat:no-repeat;animation:walk .55s steps(1) infinite}
-.codex-card b{display:block;font-size:12px}.codex-card small{display:block;font-size:10px;color:#d9c9d3;line-height:1.35}
-@media (max-height:350px){.codex-body{max-height:calc(100dvh - 190px)}}
+.codex-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.codex-card{display:flex;align-items:center;gap:5px;margin:0;padding:3px 5px;border:1px solid #c99a4e66;border-radius:8px;background:#160912aa;min-width:0;word-break:keep-all}
+.codex-card .unit{flex:none;width:54px;height:48px;transform:scale(var(--codex-scale));transform-origin:50% 84%;background-size:400% 300%;background-repeat:no-repeat;animation:walk .55s steps(1) infinite}
+.codex-grid .unit{width:54px;height:36px}
+.codex-card b{display:block;font-size:12px}.codex-card small{display:block;font-size:10px;color:#e2d3de;line-height:1.4}
+
 
 /* 릴 회전: 결과 칸을 덮는 띠가 위에서 아래로 돌고, 왼쪽부터 튕기며 멈춘다 */
 .app .drawer-reels{overflow:hidden}
@@ -379,7 +382,6 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .up{position:absolute;z-index:2;left:50%;top:-4px;translate:-50% 0;padding:1px 5px;border:1px solid #fff0b0;border-radius:7px;background:#c4151f;color:#fff6d8;font:900 9px sans-serif;white-space:nowrap;pointer-events:none}
 .app .unit-card{position:absolute;z-index:6;right:62px;top:64px;width:188px;max-height:calc(100% - 142px);overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:8px;border:2px solid #d99a3d;border-radius:14px;background:linear-gradient(#45202cf7,#1c0c16f7);box-shadow:0 5px 14px #000b;color:#fff1d8}
 .unit-card p{margin:0;font-size:10px;line-height:1.35;text-align:center;word-break:keep-all;color:#e8d3c4}
-.app .unit-card .card-close{position:absolute;right:4px;top:4px;width:28px;height:28px;min-height:0;padding:0;border:0;background:none;color:#ffe0a0;font-size:20px}
 .unit-card .card-head{display:flex;align-items:center;gap:6px}
 .unit-card .card-head img{flex:none;width:56px;height:56px;object-fit:contain}
 .unit-card .card-head div{display:flex;flex-direction:column;font-size:11px;line-height:1.4}
@@ -400,18 +402,24 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .dialog .choices.cards [data-fusion-unit]{flex:0 0 80px}
 
 /* 프리즘 합성 */
-.app .game-dialog .choices.fuse-picks,.app .game-dialog .choices.recipes{display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto;padding:3px}
-.app .game-dialog .choices.fuse-picks .btn{flex:0 0 74px;display:flex;flex-direction:column;align-items:center;padding:4px 2px;min-height:0}
-.app .game-dialog .choices.recipes .btn{flex:1 0 96px;display:flex;flex-direction:column;align-items:center;padding:4px 2px;min-height:0}
-.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:44px;height:44px;object-fit:contain}
-.app .game-dialog .recipes b{font-size:11px}.app .game-dialog .recipes small{font-size:9px;line-height:1.3;word-break:keep-all}
-.app .game-dialog .recipes [aria-disabled]{opacity:.65}
-.app .game-dialog .recipes .ready{border-color:#fff;box-shadow:0 0 12px #9fe8ff}
+.fusion-content{display:grid;gap:4px}
+.fuse-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:center}
+.fuse-slots>span{padding:5px;border:1px dashed #986c5b;border-radius:7px;text-align:center;font-size:11px}
+.app .fuse-slots>.btn{min-height:34px;font-size:11px;padding:3px}
+.app .game-dialog .choices.fuse-picks{display:flex;align-items:stretch;gap:5px}
+.app .game-dialog .choices.recipes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.app .game-dialog .choices.fuse-picks .btn,.app .game-dialog .choices.recipes .btn{flex:1;max-width:130px;min-width:0;min-height:44px;padding:3px 2px;gap:1px;font-size:11px}
+.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:clamp(24px,9vh,40px);height:clamp(24px,9vh,40px);object-fit:contain}
+.app .game-dialog .fuse-picks>span{margin:auto;font-size:11px}
+.app .game-dialog .recipe:disabled{opacity:.78;filter:none}
+.app .game-dialog .recipes .ready{border-color:#fff;box-shadow:0 0 10px #9fe8ff}
 .fuse-result{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left}
 .fuse-result img{width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 0 10px #9fe8ff)}
 .fuse-result p{margin:4px 0;font-size:12px}.fuse-result .warn{color:#ffb4a0}
 .app .tile .unit.fused,.app .actor-ally:has(.unit) .unit.fused{filter:drop-shadow(0 0 5px #9fe8ff)}
-@media (max-height:350px){.app .game-dialog:has(.recipes){padding-top:6px;padding-bottom:6px}.app .game-dialog:has(.recipes) h2{margin:0;font-size:17px}.app .game-dialog:has(.recipes) p{margin:3px 0;font-size:11px}.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:30px;height:30px}.app .game-dialog:has(.recipes) .close-row{margin-top:3px}.app .game-dialog:has(.recipes) .close-row .btn{min-height:30px}}
+@media(max-height:350px){
+  .app .fusion-content .compact-nav .btn{min-height:34px}
+}
 
 /* 레벨 표시와 카드 능력 설명 */
 .app .tile .lv,.app .actor-ally .lv{position:absolute;z-index:3;left:50%;bottom:0;translate:-50% 0;padding:0 5px;border:1px solid #d99a3d;border-radius:7px;background:#1c0c16e6;color:#fff3b0;font:900 10px/14px sans-serif;white-space:nowrap;pointer-events:none}
@@ -432,7 +440,6 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .unit-card .stats div,.app .unit-card .stats dt,.app .unit-card .stats dd{font-size:10px;line-height:1.4;margin:0}
 .app .unit-card.wide{top:52px;width:320px;max-height:calc(100% - 122px);gap:4px;padding:6px 7px}
 .app .unit-card.wide .now{padding:2px 24px;font-size:10.5px}
-.app .unit-card.wide .card-close{top:-3px;right:-2px;height:24px}
 .app .unit-card .evo .stats{grid-template-columns:1fr 1fr;gap:0 10px;padding:0 3px}
 .app .unit-card .evo .btn .evo-head img{width:34px;height:34px}
 
@@ -496,10 +503,117 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 .app .outcome-status{margin:0 0 8px;padding:6px 10px;border-radius:10px;font-size:13px;word-break:keep-all}
 .app .outcome-status.stop{border:2px solid #ffb02e;background:#4a2a06;color:#ffe49a}
 .app .outcome-status.go{color:#b9f08a}
-.app .outcome.choosing{width:min(520px,92vw);max-height:96%;overflow:auto;padding:10px 14px}
-.app .outcome.choosing>p:not(.outcome-status){display:none}
+.app .outcome.choosing{width:min(560px,92vw);max-height:100%;overflow:hidden;padding:8px 12px}
 .app .outcome-perks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 6px}
 .app .outcome-perks .btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:5px 3px;font-size:12px}
 .app .outcome-perks img.card-art{width:38px;height:38px;object-fit:contain}
-.app .outcome-perks small{font-size:10px;line-height:1.3;word-break:keep-all}
-@media (max-height:350px){.app .outcome:not(.choosing){padding:14px 20px}.app .outcome-perks img.card-art{width:28px;height:28px}.app .outcome.choosing .auto{margin-bottom:4px}}
+.app .outcome-perks small{font-size:10px;line-height:1.3;word-break:keep-all;white-space:normal}
+@media (max-height:350px){.app .outcome:not(.choosing){padding:14px 20px}.app .outcome-perks img.card-art{width:28px;height:28px}}
+
+.app .game-dialog,.app .outcome{word-break:keep-all;overflow:hidden}
+.app .game-dialog p,.app .outcome p{line-height:1.4}
+.app .game-dialog:has(.codex-body) .close-row{margin-top:6px}
+.app .game-dialog .panel-balance,.app .game-dialog .train-note{text-align:center}
+.app .panel-feedback{color:#ffd28b;font-size:12px;text-align:center}
+.app .game-notice{z-index:4;word-break:keep-all}
+.app .confirm-warning{max-width:480px;margin:8px auto 14px;padding:8px 12px;border-left:4px solid #fd8e81;border-radius:5px;background:#551d2b;color:#ffdbd2}
+.app .stage-cta{white-space:normal;word-break:keep-all}
+.save-recovery{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;padding:5px 7px;border:1px solid #ffae86;border-radius:8px;background:#4e1f2e}
+.save-recovery p{flex:1;min-width:140px;margin:0;color:#ffe3cf;font-size:11px;word-break:keep-all}
+.app .save-recovery .btn{min-height:38px}
+.save-indicator{position:absolute;z-index:9;bottom:4px;left:var(--safe);right:var(--right);pointer-events:none}
+.save-ok{display:block;width:max-content;padding:2px 5px;border-radius:5px;background:#210e1ad9;color:#e9cfb5;font-size:9px}
+.app.prep:has(.dock) .save-indicator:has(.save-ok){bottom:74px}
+.app:has(.shade) .save-indicator:has(.save-ok){opacity:.84}
+.save-warning{width:max-content;max-width:100%;display:flex;align-items:center;gap:5px;margin-left:auto;padding:2px 5px;border:1px solid #ffae86;border-radius:8px;background:#571d2b;color:#ffeadb;font-size:11px;word-break:keep-all;pointer-events:auto}
+.app .save-warning button{min-height:36px;padding:0 8px;border:1px solid #e29583;border-radius:6px;background:#7b3445;color:#fff4df}
+.app.save-error .shade{bottom:46px}
+.app.save-error .game-dialog,.app.save-error .outcome{max-height:100%}
+.app .dock .bench{overflow:hidden}
+.app .dock .bench-unit{touch-action:none}
+.app .bench-page{flex:none;min-width:44px;padding:2px 4px;font-size:11px}
+.app .unit-card{overflow:hidden}
+.app .unit-card.wide{width:clamp(254px,43vw,300px);right:53px}
+.app .unit-card .now{min-height:26px;padding:2px}
+.app .unit-card .card-actions{display:flex;justify-content:flex-end;gap:4px}
+.app .unit-card .card-actions .btn{width:auto;min-height:44px;padding:4px 7px}
+.app .unit-card .card-actions .card-close{width:44px;font-size:21px}
+.app .unit-card .evo .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;padding:0}
+.app .unit-card .evo .btn{gap:2px;padding:2px 4px}
+.app .unit-card .evo .btn .evo-head img{width:26px;height:26px}
+.app .unit-card .evo .btn .traits{line-height:1.2}
+@media(max-height:350px){
+  .app .unit-card.wide{top:51px;max-height:calc(100% - 120px)}
+  .app .unit-card .evo .stats :is(dt,dd){font-size:9px}
+  .app .unit-card .evo .stats div{gap:1px}
+  .app .dock .bench-unit,.app .dock .bench-empty{width:44px}
+}
+.app .drawer{padding-right:max(4px,env(safe-area-inset-right));gap:2px}
+.app .drawer .cab{width:clamp(240px,36vw,300px);aspect-ratio:auto}
+.app .drawer .drawer-rail,.app .drawer .drawer-close,.app .drawer .drawer-action{width:44px}
+.app .drawer-reels{top:27%;height:calc(72% - 76px)}
+.app .drawer-symbol img{max-width:86%;max-height:86%}
+.app .cab-win{top:19%;font-size:clamp(14px,5vh,19px);line-height:1}
+.app .cab-arrow.down{top:calc(99% - 76px);height:44px;background-size:100% 62%;background-position:center top}
+.app .cab-lever{right:0;width:44px}
+.app .drawer-result{left:4%;right:4%;bottom:0;height:32px;padding:1px 4px;line-height:1.3;white-space:normal;word-break:keep-all}
+.app.spin .hud .counter.gem{display:flex}
+.app .bossbar{top:51px;width:clamp(215px,38vw,330px);height:25px;z-index:5;border:2px solid #ffbc8d;background:#351528;line-height:21px;font-size:13px}
+.app .bossbar i{inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,#a21832,#ff784a);transition:width .15s linear}
+.app .bossbar b{color:#fff4d9}
+.app .wave-boss .hp{display:none}
+.app .wave-boss .unit{filter:drop-shadow(0 0 5px #ff9344) drop-shadow(0 5px 4px #000)}
+.app.boss-wave .landmark.portal .gate{filter:brightness(.67) saturate(.75)}
+.app .outcome>.outcome-rewards{font-size:12px;margin:2px 0 6px}
+.app .outcome-perks b{font-size:13px}
+.app.result .battlefoot[hidden]{display:none}
+
+.app.save-error:not(:has(.shade)) .save-warning{margin-left:0}
+.app.save-error:not(:has(.shade)):is(:has(.dock),.battle) .save-indicator{bottom:74px}
+.app .save-indicator:empty{display:none}
+
+.app .game-dialog .shop-cards{flex-wrap:nowrap}
+.app .game-dialog .shop-cards .btn small{line-height:1.4}
+@media(max-height:350px){
+  .app .game-dialog{padding:8px 12px}
+  .app .game-dialog .shop-cards .btn{padding:4px 3px}
+  .app .game-dialog .shop-cards .card-art{width:38px;height:38px}
+  .app .game-dialog .train .card-art{height:44px}
+  .app .game-dialog .close-row{margin-top:6px}
+}
+
+@media(max-height:350px){
+  .app .outcome.choosing>b{font-size:21px}
+  .app .outcome.choosing .outcome-status{margin-bottom:5px;padding:4px 7px;font-size:11px}
+  .app .outcome.choosing .auto{min-height:36px}
+  .app .game-dialog:has(.codex-body){padding-block:8px}
+  .app .game-dialog:has(.codex-body) h2{margin-bottom:4px}
+  .codex-body{gap:4px;margin-top:5px}
+}
+
+.app .outcome-actions{align-items:center}
+.app .outcome-actions .auto{margin:0 auto 0 0;min-height:44px;white-space:nowrap}
+#settings-save:not(:empty){margin-top:6px}
+#settings-save .save-warning{margin:0}
+#settings-save .save-warning button{min-height:36px;padding:0 8px;border-color:#e29583;background:#7b3445;color:#fff4df}
+body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
+
+.app .game-dialog:has(.fusion-content){padding-block:7px}
+.app .game-dialog:has(.fusion-content) h2{margin:0 0 3px}
+.app .game-dialog .fusion-content>p{margin:0}
+.app .game-dialog .fuse-picks .btn[data-fusion-unit]{flex-direction:row;justify-content:center;gap:4px}
+.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:27px;height:27px}
+.app .game-dialog:has(.fusion-content) .close-row{margin-top:5px}
+.fuse-candidate-label{min-width:0;word-break:keep-all}
+.app .fuse-candidate-label b{font-size:11px}
+.app .game-dialog .fuse-candidate-label small{font-size:10px}
+@media(max-height:350px){
+  .app .unit-card{top:51px;max-height:calc(100% - 120px)}
+  .app .unit-card.wide{gap:1px;padding:3px 5px}
+  .app .unit-card.wide .now{min-height:21px;padding:1px}
+  .app .unit-card .evo .btn .evo-head img{width:20px;height:20px}
+  .app .unit-card .evo .stats :is(dt,dd){line-height:1.2}
+  .app .unit-card .evo .btn .traits,.app .unit-card.wide>p{font-size:9px}
+  .app .unit-card:not(.wide){width:235px}
+  .app .unit-card:not(.wide) .traits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px;font-size:9px}
+}

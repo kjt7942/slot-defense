@@ -10,7 +10,20 @@ function effect(field,cls,p,ms,paint,done){
   field.appendChild(el);setTimeout(()=>{el.remove();if(done&&field.isConnected)done();},duration);
 }
 export function burst(field,kind,p,size,ms,angle=0){effect(field,'s3-fx '+kind,p,ms,el=>{el.style.setProperty('--fx-size',size+'cqw');el.style.setProperty('--fx-angle',angle+'rad');});}
-export function dmgNum(field,p,n,cls=''){effect(field,'dn '+cls,{x:p.x+Math.random()*3-1.5,y:p.y-8},650,el=>el.textContent=n);}
+const numberSlots=new WeakMap();
+export function dmgNum(field,p,n,cls=''){
+  const now=performance.now();
+  let slots=numberSlots.get(field);
+  if(!slots||now-slots.time>180){
+    slots={time:now,counts:new Map()};
+    numberSlots.set(field,slots);
+  }
+  const key=Math.round(p.x/6)+':'+Math.round(p.y/10);
+  const count=slots.counts.get(key)||0;
+  slots.counts.set(key,count+1);
+  if(count>=4)return;
+  effect(field,'dn '+cls,{x:p.x+(count%2?-3:3),y:p.y-8-Math.floor(count/2)*7},650,el=>el.textContent=n);
+}
 const battleDelay=(field,fn,ms)=>setTimeout(()=>{if(field.isConnected)fn();},ms);
 const shake=field=>{const f=field.closest('.field');f?.classList.add('s3-impact-shake');setTimeout(()=>f?.classList.remove('s3-impact-shake'),170);};
 const play=()=>{};
@@ -42,7 +55,7 @@ export function attackFx(field,u,a,b,attacker,target,dmg,aoe,crit,pierce){
     }
     sfx(magic?'fire_boom':ranged?'arrow':'melee_hit',.7);
     if(strong)shake(field);
-    if(dmg)dmgNum(field,b,crit?"💥"+dmg:dmg,strong?"big":"");
+    dmgNum(field,b,dmg===0?"막음":crit?"💥"+dmg:dmg,dmg===0?"blocked":strong?"big":"");
     play(field,target,"hurt",220);
   };
   if(ranged){
@@ -55,4 +68,29 @@ export function attackFx(field,u,a,b,attacker,target,dmg,aoe,crit,pierce){
     if(kind==="charge")burst(field,"rush"+variant,a,14*scale,320,angle);
     battleDelay(field,impact,95/speed);
   }
+}
+
+export function bossFx(field,kind,source,targets,area) {
+  if (kind==='fireball') {
+    for(const target of targets) {
+      const angle=Math.atan2((target.y-source.y)*field.clientHeight,(target.x-source.x)*field.clientWidth);
+      projectile(field,'fireball boss-fireball',source,target,9,angle,()=>burst(field,'fire boss-spark',target,20,430,angle));
+    }
+  } else if (kind==='line'||kind==='area') {
+    if(!area)return;
+    const line=kind==='line';
+    const left=line?0:area.x*12.5, top=area.y*100/3;
+    const width=line?100:area.width*12.5, height=(line?1:area.height)*100/3;
+    effect(field,'boss-strike '+kind,{x:left,y:top},520,el=>{
+      el.style.width=width+'%';
+      el.style.height=height+'%';
+    });
+    if(!line)burst(field,'fire boss-spark',{x:left+width/2,y:top+height/2},23,490);
+  } else {
+    for(const target of targets) {
+      const angle=Math.atan2((target.y-source.y)*field.clientHeight,(target.x-source.x)*field.clientWidth);
+      burst(field,kind==='charge'?'charge boss-spark':'shield boss-spark',target,18,400,angle);
+    }
+  }
+  if(targets.length)shake(field);
 }

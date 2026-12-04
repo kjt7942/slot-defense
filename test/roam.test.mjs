@@ -30,3 +30,19 @@ test('the whole squad can fight a big boss instead of queueing behind each other
   assert.ok(attackers(after).size >= 8);
   assert.ok(after.win);
 });
+
+test('rules 5 lets a melee unit go around its ally at either board edge', () => {
+  for (const y of [0, 2]) {
+    const setup = {
+      units: [unit(1, 'bw', 3, y), unit(2, 'sw', 2, y)],
+      enemies: [{ id: 'e2', y, hpScale: 100, atkScale: 0 }],
+      roam: true, bigBodies: true, maxTicks: 300
+    };
+    const legacy = fight({ ...setup, rules: 4 });
+    assert.deepEqual(legacy, fight(setup));
+    assert.ok(!attackers(legacy).has('2'));
+    const updated = fight({ ...setup, rules: 5 });
+    assert.ok(attackers(updated).has('2'));
+    assert.ok(updated.units[1].x > updated.units[0].x);
+  }
+});

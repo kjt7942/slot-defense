@@ -1,6 +1,6 @@
 import { playReels } from './reels.mjs';
 import { createGame, act, save, replay, spinPrice, trainCost, shopRefreshCost } from '../engine/campaign.mjs';
-import { CLS, CLASSES, EVO, PRISM_RECIPES, LINES, TRAITS } from '../engine/data.mjs';
+import { CLS, CLASSES, EVO, PRISM_RECIPES, LINES, TRAITS, ENEMIES } from '../engine/data.mjs';
 import { buildUnit } from '../engine/battle.mjs';
 import { evaluateGrid } from '../engine/slots.mjs';
 import { fusionKinds, absorb, maxLevel, canStar } from '../engine/growth.mjs';
@@ -8,12 +8,15 @@ import { bindDrag } from './drag.mjs';
 import { CAMPAIGNS } from '../engine/campaigns.mjs';
 import { CORES, ITEMS } from '../engine/economy.mjs';
 
-import { attackFx, burst, dmgNum, setFxSpeed } from './fx.mjs';
+import { attackFx, bossFx, burst, dmgNum, setFxSpeed } from './fx.mjs';
 import { sfx, playMusic, soundOn, setSound } from './audio.mjs';
 import { codexBody } from './codex.mjs';
 
 const app = document.querySelector('#app');
 const key = 'slot-defense.game.v3';
+const previousKey = key + '.previous';
+const compatibleKey = key + '.compatible';
+const archiveKey = key + '.unreadable';
 const scales = {sw:.89,sw_a:.87,sw_b:.9,bw:.84,bw_a:.82,bw_b:.86,sh:.87,sh_a:.89,sh_b:.76,st:.92,st_a:.92,st_b:1,sp:1.01,sp_a:.93,sp_b:.91,hs:.96,hs_a:.95,hs_b:1.01,pr:.92,pr_ranger:.95,pr_archmage:.92,pr_saint:.95,pr_guardian:.92,pr_dragoon:1.22};
 // 그림 칸 안에서 발 중심이 가운데보다 벗어난 비율(시트에서 측정). 배치 칸에서 이만큼 되돌린다.
 const footOffset = {sw:.021,sw_a:.053,bw:.033,bw_a:.016,bw_b:.025,sh:.016,sh_a:.01,sp_a:.01,sp_b:.02,st_b:.018,hs:.031,pr:.033,pr_archmage:-.102,pr_dragoon:-.061,pr_saint:-.053};
@@ -25,12 +28,83 @@ function enemySize(id){const target=id==='d1'?34:['b1','b2','x3k'].includes(id)?
 const perkNames = {bush:['수풀 엄폐','수풀에서 원거리 피해 감소'],trapImmune:['함정 무효','아군 함정 피해 무효'],trapEnemies:['역이용','함정이 적도 공격'],lavaImmune:['화염 면역','용암 피해 무효'],lavaAttack:['화염 강화','용암 위 공격력 증가'],chain:['연쇄 당첨','이전과 같은 당첨 시 추가 소환'],refund:['첫 꽝 환급','첫 꽝의 스핀 비용 환급'],absorbDiscount:['흡수 할인','흡수 후 다음 스핀 할인']};
 const stageBoss = {forest:'b1',dungeon:'b2',volcano:'x3k'};
 const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/key',lavaImmune:'item/hood',lavaAttack:'item/charm_fire',chain:'item/dice_pair',refund:'item/purse',absorbDiscount:'item/tome'};
-let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', notice = '', sim = null, speed = 1, stored = false, confirmNew = false, lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', autoPlay = false, autoTimer = 0, spinning = false;
+let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionClass = '', fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
 const savedSpeed=()=>{try{const v=Number(localStorage.getItem('slot-defense.speed'));return v===2||v===4?v:1;}catch{return 1;}};
 let battleSpeed=savedSpeed();
 try { autoPlay = localStorage.getItem('slot-defense.auto')==='1'; } catch { /* storage may be unavailable */ }
-try { const record = JSON.parse(localStorage.getItem(key)); if(record){state = replay(record); stored = true;} } catch { /* storage may be unavailable */ }
+let loadIssue = '', original = null, previous = null, committed = null, lastSaved = '', saveFailed = false;
+function decode(raw) {
+  const record = JSON.parse(raw);
+  if (!Number.isInteger(record?.seed)) throw new Error('invalid save');
+  return replay(record);
+}
+function recoverPrefix(raw) {
+  try {
+    const record = JSON.parse(raw);
+    if (record?.version!==3 || !Number.isInteger(record.seed) || !Array.isArray(record.actions)) return null;
+    let progress = createGame(record.seed);
+    for (const entry of record.actions) {
+      try { progress = act(progress, entry); }
+      catch { break; }
+    }
+    return progress.campaign ? progress : null;
+  } catch {
+    return null;
+  }
+}
+function readSave() {
+  loadIssue = '';
+  try {
+    original = localStorage.getItem(key);
+  } catch {
+    loadIssue = '저장소를 읽을 수 없습니다.';
+    return;
+  }
+  try {
+    const backup = localStorage.getItem(previousKey);
+    previous = backup === null ? null : decode(backup);
+  } catch { previous = null; }
+  if (original === null) return;
+  try {
+    state = decode(original);
+    committed = original;
+    lastSaved = '불러온 저장';
+    saveFailed = false;
+  } catch {
+    loadIssue = '저장된 진행을 재생할 수 없습니다.';
+    const prefix = recoverPrefix(original);
+    if (prefix && (!previous || prefix.seed===previous.seed && prefix.history.length>previous.history.length)) previous = prefix;
+    if (!previous) {
+      try { previous = decode(localStorage.getItem(compatibleKey)); }
+      catch { /* 이전 버전 보관본도 복구할 수 없음 */ }
+    }
+  }
+}
+function preserveOriginal() {
+  if (!loadIssue) return;
+  // 읽기 오류가 난 뒤에도 실제 원본을 다시 읽어 보호한다.
+  const raw = localStorage.getItem(key);
+  if (raw !== null) {
+    let archive = archiveKey, index = 1, existing = localStorage.getItem(archive);
+    while (existing !== null && existing !== raw) {
+      archive = archiveKey + '.' + index++;
+      existing = localStorage.getItem(archive);
+    }
+    if (existing === null) localStorage.setItem(archive, raw);
+  }
+}
+function exportSave() {
+  const raw = loadIssue ? original : state && JSON.stringify(save(state));
+  if (raw === null) return;
+  const href = URL.createObjectURL(new Blob([raw], {type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = loadIssue ? 'slot-defense-original.json' : 'slot-defense-save.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+readSave();
 const asset = p => globalThis.__ASSETS__?.[`${p}.webp`] || `./img/${p}.webp`;
 const picture = (p, cls='') => `<img class="${cls}" src="${asset(p)}" draggable="false" alt="">`;
 const unitKey = u => u.fused && u.kind !== 'knight' ? `pr_${u.kind}` : u.cls + (u.evo ? `_${u.evo}` : '');
@@ -40,17 +114,48 @@ const canFuse = u => u.lv===8&&!!u.evo;
 const CLASS_NAME = c => ({sw:'검병',sh:'방패병'}[c]||CLASSES[c].name);
 const prismArt = k => 'units/'+(k==='knight'?'pr':'pr_'+k);
 const owned = k => state.army.some(u=>u.fused&&(u.kind||'knight')===k);
+const last = values => values[values.length - 1];
+const copy = value => JSON.parse(JSON.stringify(value));
 const stars = u => '★'.repeat(u.star||0);
 // 흡수하면 어떻게 되는지 엔진 규칙 그대로 미리 계산한다. 불가능하면 null.
-function mergePreview(source,target){try{const next=absorb(structuredClone(source),structuredClone(target));const gain=next.lv>target.lv?`Lv.${target.lv} → ${next.lv}`:(next.star||0)>(target.star||0)?`★${target.star||0} → ${next.star}`:'별 경험치 +';return {next,gain};}catch{return null;}}
+function mergePreview(source,target){try{const next=absorb(copy(source),copy(target));const gain=next.lv>target.lv?`Lv.${target.lv} → ${next.lv}`:(next.star||0)>(target.star||0)?`★${target.star||0} → ${next.star}`:'별 경험치 +';return {next,gain};}catch{return null;}}
 const sprite = (u, cls='idle') => `<i class="unit ${cls}${u.fused?' fused':''}" style="background-image:url('${asset('anim/'+unitKey(u))}');--unit-scale:${scales[unitKey(u)]||1};--foot:${footOffset[unitKey(u)]||0}"></i>`;
-function persist(){ try { localStorage.setItem(key, JSON.stringify(save(state))); stored=true; } catch { notice='저장할 수 없지만 계속 플레이할 수 있습니다.'; } }
-function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);state=act(state,a);if(resolves)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.'})[e.message]||e.message; return false; } }
+function persist(next = state, replacing = false) {
+  try {
+    preserveOriginal();
+    const record = save(next);
+    const raw = JSON.stringify(record);
+    // 현재 기록을 바꾸기 전에 직전 저장을 보관한다.
+    if (committed !== null && committed !== raw) {
+      const prior = JSON.parse(committed);
+      if (!prior.actions.some(a => a.rules >= 5) && (replacing || record.actions.some(a => a.rules >= 5))) {
+        localStorage.setItem(compatibleKey, committed);
+      }
+      localStorage.setItem(previousKey, committed);
+    }
+    localStorage.setItem(key, raw);
+    committed = raw;
+    loadIssue = '';
+    saveFailed = false;
+    lastSaved = new Date().toLocaleTimeString('ko-KR');
+    return true;
+  } catch {
+    saveFailed = true;
+    return false;
+  }
+}
+function saveStatus() {
+  if (loadIssue) return '';
+  // 정상일 때는 화면을 비워 두고 실패했을 때만 알린다.
+  if (!saveFailed) return '';
+  return `<aside class="save-warning" role="status"><span>저장 실패 · ${lastSaved==='불러온 저장'?lastSaved+' 이후 미저장':lastSaved?'마지막 저장 '+lastSaved:'저장된 진행 없음'}</span><button data-act="retry-save">재시도</button>${state?'<button data-act="export-save">내보내기</button>':''}</aside>`;
+}
+function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);state=act(state,a);if(resolves)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.','no deployed units':'병사를 전장에 배치하세요.','invalid item':'이미 구매했거나 보유 한도에 도달했습니다.','invalid training':'최대 훈련 레벨입니다.'})[e.message]||e.message; return false; } }
 function fit(){ app.style.width='100vw';app.style.height='100dvh'; }
 addEventListener('resize',fit);
 // 웨이브 진행: 5웨이브 묶음의 점 4개와 보스(5·10웨이브) 해골.
 function waveTrack(wave){const w=Math.min(wave,10),base=w>5?5:0;return `<div class="track" aria-hidden="true">${[1,2,3,4].map(n=>`<i class="${base+n<w?'done':base+n===w?'now':''}"></i>`).join('')}${picture('main/skull',base+5===w?'now':'')}</div>`;}
-function hud(){const shown=view==='battle'&&sim?sim.before:state;const c=CAMPAIGNS.find(c=>c.id===shown.campaign);const count=(kind,icon,v,label)=>`<div class="counter ${kind}" aria-label="${label}">${picture('main/'+icon)}<b>${v}</b></div>`;const tool=(act,icon,label)=>`<button class="tool" data-act="${act}" aria-label="${label}">${picture('main/'+icon)}${act==='settings'?'':`<span>${label}</span>`}</button>`;
+function hud(){const shown=view==='battle'&&sim?sim.before:state;const c=CAMPAIGNS.find(c=>c.id===shown.campaign);const count=(kind,icon,v,label)=>`<div class="counter ${kind}" aria-label="${label}">${picture('main/'+icon)}<b>${v}</b></div>`;const tool=(act,icon,label)=>`<button class="tool" data-act="${act}" ${view==='battle'&&act==='campaign'?'disabled':''} aria-label="${label}">${picture('main/'+icon)}${act==='settings'?'':`<span>${label}</span>`}</button>`;
 return `<header class="hud">${picture('main/emblem','emblem')}<div class="brand">${c.name} <em>${Math.min(shown.wave,10)}/10 웨이브</em></div>${waveTrack(shown.wave)}${count('gold','coin',shown.gold,'골드')}${count('gem','gem',shown.gem,'다이아')}${count('heart','heart',shown.castle,'성 체력')}${tool('codex','codex','도감')}${tool('campaign','campaign','캠페인')}${tool('settings','gear','설정')}</header>`;}
 // 배치 바닥의 원근. 4×3칸을 400×300 좌표에 그리며, 앞줄일수록 넓고 깊다.
 const FLOOR_Y=[0,90,188,300], floorK=y=>.86+.28*y/300, floorX=(c,y)=>200+(c*100-200)*floorK(y);
@@ -61,14 +166,27 @@ const toward=(a,c,d)=>{const len=Math.hypot(c[0]-a[0],c[1]-a[1]);return [a[0]+(c
 return p.map((v,i)=>`${i?'L':'M'}${toward(v,p[(i+3)%4],14)}Q${v.map(n=>n.toFixed(1)).join(' ')} ${toward(v,p[(i+1)%4],14)}`).join('')+'Z';}
 function floor(){return `<svg class="floor" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">${Array.from({length:12},(_,n)=>{const x=n%4,y=Math.floor(n/4),u=state.army.find(u=>u.x===x&&u.y===y);const cls=u&&selected===u.id?'selected':!u&&selected!==null?'can':'';return `<path class="${cls}" d="${floorCell(x,y)}"/><path class="inner ${cls}" d="${floorCell(x,y)}"/>`;}).join('')}</svg>`;}
 function cell(i,battle){const shown=battle&&sim?sim.before:state;const x=i%8,y=Math.floor(i/8),u=shown.army.find(u=>u.x===x&&u.y===y),t=shown.terrain.find(t=>t.x===x&&t.y===y);return `<div class="tile ${x<4&&!battle?'deploy':''} ${t?.type||''} ${!battle&&u&&selected===u.id?'selected':''} ${!battle&&x<4&&!u&&selected!==null?'can':''}" data-i="${i}" ${x<4&&!battle?`style="${floorShift(x,y)}"`:''} role="button" aria-label="${y+1}행 ${x+1}열">${u&&!battle?sprite(u)+levelTag(u)+(canEvolve(u)?'<em class="up">전직!</em>':''):''}${bubble(i,u,t,battle)}</div>`;}
-function terrainTip(type){const has=p=>state.perks.includes(p);if(type==='bush')return ['수풀',`이 칸의 아군이 받는 원거리 피해 ${has('bush')?50:25}% 감소`];if(type==='trap')return ['함정',`4초마다 ${[has('trapImmune')?'아군은 피해 없음':'아군에게 최대 체력 6% 피해(방어 무시)',has('trapEnemies')?'적에게도 피해':''].filter(Boolean).join(' · ')}`];return ['용암',`${has('lavaImmune')?'피해 없음':'1초마다 최대 체력 2% 피해(방어 무시)'} · 공격력 ${has('lavaAttack')?40:20}% 증가`];}
-function bubble(i,u,t,battle){const info=t&&tip===i&&!battle?terrainTip(t.type):battle&&t&&tip===i?terrainTip(t.type):null;if(!info)return '';const x=i%8;return `<div class="bubble ${x>5?'flip':''}" role="tooltip"><b>${info[0]}</b><small>${info[1]}</small></div>`;}
+function terrainTip(type,shown){const has=p=>shown.perks.includes(p);if(type==='bush')return ['수풀',`이 칸의 아군이 받는 원거리 피해 ${has('bush')?50:25}% 감소`];if(type==='trap')return ['함정',`4초마다 ${[has('trapImmune')?'아군은 피해 없음':'아군에게 최대 체력 6% 피해(방어 무시)',has('trapEnemies')?'적에게도 피해':''].filter(Boolean).join(' · ')}`];return ['용암',`${has('lavaImmune')?'피해 없음':'1초마다 최대 체력 2% 피해(방어 무시)'} · 공격력 ${has('lavaAttack')?40:20}% 증가`];}
+function bubble(i,u,t,battle){const info=t&&tip===i?terrainTip(t.type,battle&&sim?sim.before:state):null;if(!info)return '';const x=i%8;return `<div class="bubble ${x>5?'flip':''}" role="tooltip"><b>${info[0]}</b><small>${info[1]}</small></div>`;}
 function gate(){return `<div class="gate" aria-hidden="true"><i class="gate-aura"></i><div class="gate-body">${picture('enemy_gate')}<div class="gate-mouth"><i class="gate-swirl" style="background-image:url('${asset('enemy_gate_swirl')}')"></i></div><div class="gate-den"><i class="gate-lurker" style="background-image:url('${asset('anim/b1')}')"></i></div></div><i class="gate-wave"></i>${'<i class="gate-ember"></i>'.repeat(6)}</div>`;}
 function board(battle){return `<section class="field">${picture('main/floor_emblem','floor-emblem')}<div class="landmark">${picture('main/flag_base','flag-base')}${picture('ui3/flag','flag')}</div><div class="board">${battle?'':floor()}<div class="grid">${Array.from({length:24},(_,i)=>cell(i,battle)).join('')}</div>${battle?'<div class="actors"></div>':''}</div><div class="landmark portal">${picture('main/portal_ring','portal-ring')}${gate()}</div></section>`;}
 // 빨간 점은 지금 실제로 할 수 있는 일이 있을 때만 켠다.
-const badges=()=>({shop:state.shop.some((id,i)=>!state.bought.includes(i)&&ITEMS[id].g<=state.gold&&ITEMS[id].m<=state.gem),train:CLS.some(c=>trainCost(state,c)<=state.gold)});
-function footer(){const reserve=state.army.filter(u=>u.x===null),deployed=state.army.length-reserve.length,on=badges();const menu=(act,icon,label)=>`<button class="menu" data-act="${act}">${picture('main/'+icon)}<span>${label}</span>${on[act]?'<i class="badge" aria-label="가능"></i>':''}</button>`;
-return `<footer class="foot dock"><div class="bench-title"><b>대기석</b><span>보유 ${state.army.length}<br>출전 ${deployed}/9</span></div><div class="bench">${reserve.map(u=>`<button data-unit="${u.id}" aria-label="${unitName(u)} 선택" class="bench-unit ${selected===u.id?'selected':''}">${picture('units/'+unitKey(u))}<small>Lv.${u.lv}</small>${canEvolve(u)?'<em class="up">전직!</em>':''}</button>`).join('')}${'<i class="bench-empty"></i>'.repeat(Math.max(0,6-reserve.length))}</div><div class="actions">${menu('shop','shop','상점')}${menu('train','train','훈련')}<button class="go" data-act="battle">${picture('main/swords')}<span>전투 시작</span></button></div></footer><button class="gacha-tab" data-act="drawer">${picture('main/gift')}<span>뽑기</span></button>`;}
+const TRAIN_LIMIT = 35, ITEM_LIMIT = 3;
+const itemStatus = (id,i) => {
+  const item = ITEMS[id];
+  const count = item.gold||item.gem ? null : state.items.filter(held=>held===id).length;
+  return {count, blocked:state.bought.includes(i)?'구매 완료':count>=ITEM_LIMIT?'보유 한도 도달':'', affordable:item.g<=state.gold&&item.m<=state.gem};
+};
+const badges = () => ({shop:state.shop.some((id,i)=>{const item=itemStatus(id,i);return !item.blocked&&item.affordable;}),train:CLS.some(c=>state.training[c]<TRAIN_LIMIT&&trainCost(state,c)<=state.gold)});
+function footer() {
+  const reserve=state.army.filter(u=>u.x===null), deployed=state.army.length-reserve.length, on=badges();
+  const pageSize=5, pages=Math.max(1,Math.ceil(reserve.length/pageSize));
+  benchPage=Math.min(benchPage,pages-1);
+  const visible=reserve.slice(benchPage*pageSize,(benchPage+1)*pageSize);
+  const menu=(act,icon,label)=>`<button class="menu" data-act="${act}">${picture('main/'+icon)}<span>${label}</span>${on[act]?'<i class="badge" aria-label="가능"></i>':''}</button>`;
+  const pager=pages>1?`<button class="btn bench-page" data-act="bench-page" aria-label="다음 대기석 페이지">${benchPage+1}/${pages} ›</button>`:'';
+  return `<footer class="foot dock"><div class="bench-title"><b>대기석</b><span>보유 ${state.army.length}<br>출전 ${deployed}/9</span></div><div class="bench">${visible.map(u=>`<button data-unit="${u.id}" aria-label="${unitName(u)} 선택" class="bench-unit ${selected===u.id?'selected':''}">${picture('units/'+unitKey(u))}<small>Lv.${u.lv}</small>${canEvolve(u)?'<em class="up">전직!</em>':''}</button>`).join('')}${'<i class="bench-empty"></i>'.repeat(pageSize-visible.length)}${pager}</div><div class="actions">${menu('shop','shop','상점')}${menu('train','train','훈련')}<button class="go" data-act="battle">${picture('main/swords')}<span>전투 시작</span></button></div></footer><button class="gacha-tab" data-act="drawer">${picture('main/gift')}<span>뽑기</span></button>`;
+}
 // 고른 병사의 성장은 전장에서 바로 한다: 합치기는 끌어다 놓기, 전직·합성은 이 카드에서.
 const levelTag = u => `<em class="lv">Lv.${u.lv}${u.star?` ★${u.star}`:''}</em>`;
 // 카드의 능력치는 전투 계산식 그대로(훈련 포함, 장비·코어 보너스 제외).
@@ -79,67 +197,260 @@ function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||p
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
 const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}${traitList(s)}<small>전직하기</small></button>`;}).join('')}</div>`:'';
 const now=cardStat(u);
-return `<aside class="unit-card${evo?' wide':''}"><button class="card-close" data-act="deselect" aria-label="닫기">×</button>${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}</p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${traitList(now)}`}${evo}<p>${hint}</p>${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}</aside>`;}
+return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}</p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${traitList(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p>훈련 포함 · 아이템·코어 제외</p><div class="card-actions">${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
 function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(state.army.find(x=>x.id===u.id)||u)).join(' · ');const parts=[];if(p.recruited.length)parts.push(`${names(p.recruited)} 소환`);if(p.absorbed.length)parts.push(`${names(p.absorbed)} 자동 흡수`);if(!p.lines.length)parts.push('꽝');if(p.gold>0)parts.push(`골드 환급·보상 +${p.gold}`);if(p.gem>0)parts.push(`다이아 +${p.gem}`);return parts.join(' · ')||'보상이 처리되었습니다';}
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
-function pendingText(){return '꽝 · 넛지·블라스트로 맞춰 보세요';}
+function pendingText(){
+  const payout=evaluateGrid(state.grid);
+  return payout.lines.length||payout.jack>=0?'당첨 확정 대기':'꽝 · 넛지·블라스트로 맞춰 보세요';
+}
 // 당첨이면 바로 받는다. 꽝은 넛지·블라스트가 남아 있는 동안 기다린다.
-function settle(){if(!state.pending)return;const r=evaluateGrid(state.grid);if(r.lines.length||r.jack>=0||(state.nudges<=0&&state.blastUsed))action({type:'resolve'},true);}
-function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=(dir,label)=>[0,1,2].map(c=>`<button class="cab-arrow ${dir<0?'up':'down'} c${c}" data-nudge="${c}:${dir}" aria-label="${c+1}번 열 ${label}" ${!spinning&&state.pending&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows(1,'내리기')}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button></div></aside>`;}
-function campaignPanel(){if(confirmNew)return dialog('새 게임',`<p>현재 저장된 진행 상황을 덮어쓰고 처음부터 시작합니다.</p><div class="choices"><button class="btn primary" data-act="confirm-new">새 게임 시작</button><button class="btn" data-act="cancel-new">취소</button></div>`,false);const running=state?.campaign&&state.wave<=10?state.campaign:null;const cards=CAMPAIGNS.map((c,i)=>{const open=i===0||state?.cleared[CAMPAIGNS[i-1].id],now=running===c.id,done=state?.cleared[c.id],paused=state?.progress?.[c.id];return `<button class="stage ${open?'':'locked'} ${now?'now':''}" ${now?'data-act="continue"':`data-start="${c.id}"`} ${open?'':'disabled'}>${picture('main/bg_'+c.id,'stage-bg')}<i class="stage-boss" style="background-image:url('${asset('anim/'+stageBoss[c.id])}')"></i>${open?'':'<i class="stage-lock"></i>'}${done?'<em class="stage-done">클리어</em>':''}<span class="stage-info"><small>STAGE ${i+1}</small><b>${c.name}</b><span class="stage-cta">${!open?'이전 전장을 클리어하세요':now?`이어하기 · ${state.wave}/10`:paused?`이어하기 · ${Math.min(paused.wave,10)}/10`:done?'다시 도전':'출정하기'}</span></span></button>`;}).join('');
-return `<div class="title-screen"><header class="title-head">${picture('ui/sym_wild','title-gem')}<h1>슬롯 디펜스</h1>${picture('ui/sym_wild','title-gem')}</header><div class="stages">${cards}</div><footer class="title-foot"><p>전장마다 진행이 저장되고, 병사·성장·아이템은 함께 씁니다</p>${state?'<button class="btn" data-act="new-game">새 게임</button>':''}<button class="btn" data-act="settings">⚙ 설정</button></footer></div>`;}
-function dialog(title,contents,close=true){return `<div class="shade"><div class="game-dialog"><h2>${title}</h2>${contents}${close?'<div class="close-row"><button class="btn" data-act="close-panel">닫기</button></div>':''}</div></div>`;}
+function settle(quiet=true){if(!state.pending)return;const r=evaluateGrid(state.grid);if(r.lines.length||r.jack>=0||(state.nudges<=0&&state.blastUsed))action({type:'resolve'},quiet);}
+function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=()=>[0,1,2].map(c=>`<button class="cab-arrow down c${c}" data-nudge="${c}:1" aria-label="${c+1}번 열 내리기" ${!spinning&&state.pending&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows()}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button></div></aside>`;}
+function campaignPanel() {
+  if (confirmNew) {
+    const recovery = confirmNew === 'backup';
+    const title = recovery ? '이전 저장 복구' : '새 게임';
+    const detail = recovery ? '이전 저장부터 이어서 플레이합니다. 읽을 수 없는 원본은 별도로 보관합니다.' : loadIssue ? '현재 원본을 별도로 보관하고 새 진행을 시작합니다.' : '현재 진행을 덮어쓰고 가을 숲 1웨이브부터 시작합니다.';
+    return dialog(title, `<p class="confirm-warning">${detail}</p>${saveFailed?'<p class="panel-feedback" role="status">저장하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요.</p>':''}<div class="close-row"><button class="btn" data-act="cancel-new">취소</button><button class="btn danger-go" data-act="confirm-new">${recovery?'이전 저장으로 복구':'진행 덮어쓰기'}</button></div>`, false);
+  }
+  const cards = CAMPAIGNS.map((c,i) => {
+    const open = !loadIssue && (i===0 || state?.cleared[CAMPAIGNS[i-1].id]);
+    const now = state?.campaign===c.id && (state.wave<=10 || state.coreOffer || state.offer);
+    const done = state?.cleared[c.id];
+    const progress = now ? state : state?.progress?.[c.id];
+    const label = loadIssue ? '저장 복구 대기' : !open ? '이전 전장을 클리어하세요' : progress?.coreOffer ? '코어 보상 대기' : progress?.offer ? '퍽 보상 대기' : progress ? `이어하기 · ${progress.wave}/10` : done ? '다시 도전' : '출정하기';
+    return `<button class="stage ${open?'':'locked'} ${now?'now':''}" ${now?'data-act="continue"':`data-start="${c.id}"`} ${open?'':'disabled'}>${picture('main/bg_'+c.id,'stage-bg')}<i class="stage-boss" style="background-image:url('${asset('anim/'+stageBoss[c.id])}')"></i>${open?'':'<i class="stage-lock"></i>'}${done?'<em class="stage-done">클리어</em>':''}<span class="stage-info"><small>STAGE ${i+1}</small><b>${c.name}</b><span class="stage-cta">${label}</span></span></button>`;
+  }).join('');
+  const recovery = loadIssue ? `<aside class="save-recovery" role="status"><p>${loadIssue} 새 게임을 확인하기 전까지 현재 저장을 보호합니다.</p><button class="btn" data-act="retry-load">다시 읽기</button>${original!==null?'<button class="btn" data-act="export-save">원본 내보내기</button>':''}${previous?'<button class="btn" data-act="restore-save">이전 저장 복구</button>':''}</aside>` : '';
+  return `<div class="title-screen"><header class="title-head">${picture('ui/sym_wild','title-gem')}<h1>슬롯 디펜스</h1>${picture('ui/sym_wild','title-gem')}</header><div class="stages">${cards}</div>${recovery}<footer class="title-foot"><p>${loadIssue?'':'전장마다 진행이 저장되고, 병사·성장·아이템은 함께 씁니다'}</p>${state||loadIssue?'<button class="btn" data-act="new-game">새 게임</button>':''}<button class="btn" data-act="settings">⚙ 설정</button></footer></div>`;
+}
+function dialog(title,contents,close=true){
+  return `<div class="shade"><div class="game-dialog" role="dialog" aria-label="${title}"><h2>${title}</h2>${contents}${close?'<div class="close-row"><button class="btn" data-act="close-panel">닫기</button></div>':''}</div></div>`;
+}
 // 프리즘 합성: 재료 선택 → 종류 선택 → 결과 미리보기 → 확정. 되돌릴 수 없으므로 확정 단계를 둔다.
-function fusionPanel(){const candidates=state.army.filter(canFuse),chosen=fusion.map(id=>candidates.find(u=>u.id===id)).filter(Boolean),classes=chosen.map(u=>u.cls),kinds=fusionKinds(classes),full=state.army.filter(u=>u.fused).length>=3;
-if(fuseKind&&kinds.includes(fuseKind)){let result;try{const next=act(state,{type:'fuse',ids:fusion,kind:fuseKind});result=next.army.at(-1);}catch{fuseKind='';}
-if(result){const stat=buildUnit({...result,x:0,y:0},{training:state.training});return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def}<br>${PRISM_RECIPES[fuseKind].description}<br>계승 특성 · ${result.tr.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명이 사라집니다. 되돌릴 수 없어요.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn primary" data-fuse="${fuseKind}">합성하기</button></div>`,false);}}
-const picks=candidates.map(u=>{const on=fusion.includes(u.id);return `<button class="btn ${on?'selected':''}" data-fusion-unit="${u.id}" ${!on&&(full||fusion.length>=3||classes.includes(u.cls))?'disabled':''}>${picture('units/'+unitKey(u),'card-art')}<b>${unitName(u)}</b><small>${CLASS_NAME(u.cls)} ${stars(u)}</small></button>`;}).join('');
-const guide=full?'합성 프리즘은 3명까지 보유할 수 있어요.':chosen.length===3&&!kinds.length?'이 조합은 합성할 수 없어요. 조합표의 필수 병종을 확인하세요.':`서로 다른 병종의 전직 Lv.8 병사 3명을 고르세요 (${chosen.length}/3)`;
-const recipes=Object.entries(PRISM_RECIPES).map(([k,r])=>{const ok=kinds.includes(k)&&!owned(k)&&!full;return `<button class="btn recipe ${ok?'ready':''}" ${ok?`data-fuse-kind="${k}"`:'aria-disabled="true"'}>${picture(prismArt(k),'card-art')}<b>${r.name}</b><small>${r.required.map(CLASS_NAME).join('+')}+1<br>${owned(k)?'보유 중':ok?'눌러서 합성':r.description}</small></button>`;}).join('');
-return dialog('프리즘 합성',`<p>${guide}</p>${picks?`<div class="choices fuse-picks">${picks}</div>`:'<p>아직 전직 Lv.8 병사가 없어요. 병사를 끌어 합쳐 키우세요.</p>'}<div class="choices recipes">${recipes}</div>`);}
-function panels(){if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('')}</div>`,false);if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">승리 보상입니다. 하나를 골라야 계속 정비할 수 있습니다.</p><div class="choices cards">${state.coreOffer.map(p=>`<button class="btn" data-core="${p}">${picture('core/'+p,'card-art')}<b>${CORES[p].name}</b><small>${CORES[p].d}</small></button>`).join('')}</div><div class="close-row"><button class="btn" data-act="reroll">다시 뽑기 · ${picture('ui/ic_gem','price-icon')} 1</button></div>`,false);
-if(panel==='shop')return dialog('상점',`<div class="choices cards">${state.shop.map((id,i)=>`<button class="btn" data-buy="${i}" ${state.bought.includes(i)?'disabled':''}>${picture('item/'+id,'card-art')}<b>${ITEMS[id].name}</b><small>${ITEMS[id].d}<br>${picture('ui/ic_gold','price-icon')} ${ITEMS[id].g} · ${picture('ui/ic_gem','price-icon')} ${ITEMS[id].m}</small></button>`).join('')}</div><div class="close-row"><button class="btn" data-act="refresh">새로고침 · ${shopRefreshCost(state)}</button><button class="btn" data-act="close-panel">닫기</button></div>`,false);
-if(panel==='train')return dialog('병종 훈련',`<div class="choices cards train">${CLS.map(cls=>{const cost=trainCost(state,cls),count=state.army.filter(u=>u.cls===cls).length;return `<button class="btn" data-train="${cls}">${picture('units/'+cls,'card-art')}<b>${CLASSES[cls].name} Lv.${state.training[cls]}</b><small>능력치 +${state.training[cls]*4}%<br>보유 ${count}명</small><span class="cost">${picture('ui/ic_gold','price-icon')} ${cost}</span></button>`;}).join('')}</div>`);
-if(panel==='fusion')return fusionPanel();
-if(panel==='codex')return dialog('도감',codexBody(codexTab,asset,id=>Math.min(2.6,150/(enemyInk[id]||160))));return '';}
+function fusionPanel() {
+  const candidates=state.army.filter(canFuse);
+  const chosen=fusion.map(id=>candidates.find(u=>u.id===id)).filter(Boolean);
+  const classes=chosen.map(u=>u.cls), kinds=fusionKinds(classes);
+  const full=state.army.filter(u=>u.fused).length>=3;
+  if (fuseKind&&kinds.includes(fuseKind)) {
+    let result;
+    try { result=last(act(state,{type:'fuse',ids:fusion,kind:fuseKind}).army); }
+    catch { fuseKind=''; }
+    if (result) {
+      const stat=cardStat(result);
+      const inherited=[...new Set(result.tr)];
+      const omitted=[...new Set(chosen.flatMap(u=>[CLASSES[u.cls].trait,...(u.tr||[]),...EVO[u.cls][u.evo].tr]))].filter(t=>!inherited.includes(t)&&t!==PRISM_RECIPES[fuseKind].trait);
+      const placement=result.x===null?'대기석':`${result.y+1}행 ${result.x+1}열`;
+      return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`,false);
+    }
+  }
+  const candidateClasses=CLS.filter(c=>candidates.some(u=>u.cls===c));
+  if (!candidateClasses.includes(fusionClass)) fusionClass=candidateClasses[0]||'';
+  const available=candidates.filter(u=>u.cls===fusionClass&&!fusion.includes(u.id));
+  const pageSize=4, pages=Math.max(1,Math.ceil(available.length/pageSize));
+  fusionPage=Math.min(fusionPage,pages-1);
+  const picks=available.slice(fusionPage*pageSize,(fusionPage+1)*pageSize).map(u=>`<button class="btn" data-fusion-unit="${u.id}" ${full||fusion.length>=3||classes.includes(u.cls)?'disabled':''}>${picture('units/'+unitKey(u),'card-art')}<span class="fuse-candidate-label"><b>${unitName(u)}</b><small>${u.x===null?'대기석':`${u.y+1}행 ${u.x+1}열`} ${stars(u)}</small></span></button>`).join('');
+  const guide=full?'합성 프리즘은 3명까지 보유할 수 있어요.':chosen.length===3&&!kinds.length?'이 조합은 합성할 수 없어요. 필수 병종을 확인하세요.':'서로 다른 병종의 전직 Lv.8 병사 3명을 고르세요.';
+  const recipeEntries=Object.entries(PRISM_RECIPES).sort(([a],[b])=>Number(kinds.includes(b)&&!owned(b))-Number(kinds.includes(a)&&!owned(a)));
+  const recipes=recipeEntries.map(([k,r])=>{const ok=kinds.includes(k)&&!owned(k)&&!full;return `<button class="btn recipe ${ok?'ready':''}" ${ok?`data-fuse-kind="${k}"`:'disabled'}>${picture(prismArt(k),'card-art')}<b>${r.name}</b><small>${r.required.map(CLASS_NAME).join(' + ')}${owned(k)||ok?`<br>${owned(k)?'보유 중':'합성 가능'}`:''}</small></button>`;}).join('');
+  const slots=Array.from({length:3},(_,i)=>chosen[i]?`<button class="btn selected" data-fusion-unit="${chosen[i].id}" aria-label="${unitName(chosen[i])} 선택 해제">${unitName(chosen[i])} ×</button>`:`<span>재료 ${i+1}</span>`).join('');
+  const filters=candidateClasses.map(c=>`<button class="btn ${fusionClass===c?'primary':''}" data-fusion-class="${c}" aria-pressed="${fusionClass===c}">${CLASS_NAME(c)}</button>`).join('');
+  return dialog('프리즘 합성',`<div class="fusion-content"><p>${guide}</p><div class="fuse-slots">${slots}</div>${chosen.length===3||full?'':filters?`<div class="compact-nav">${filters}</div><div class="choices fuse-picks">${picks||'<span>이 병종의 재료를 골랐어요.</span>'}${pages>1?`<button class="btn" data-act="fuse-page" aria-label="다음 재료 페이지">${fusionPage+1}/${pages} ›</button>`:''}</div>`:'<p>전직 Lv.8 병사를 키워 합성 재료를 모으세요.</p>'}<div class="choices recipes" aria-label="프리즘 조합표">${recipes}</div></div>`);
+}
+const feedback = () => notice ? `<p class="panel-feedback" role="status">${notice}</p>` : '';
+const perkCards = () => state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('');
+const coreCards = () => state.coreOffer.map(p=>`<button class="btn" data-core="${p}">${picture('core/'+p,'card-art')}<b>${CORES[p].name}</b><small>${CORES[p].d}</small></button>`).join('');
+const rerollButton = () => `<button class="btn" data-act="reroll" ${state.gem<1?'disabled':''}>다시 뽑기 · ${picture('ui/ic_gem','price-icon')} 1</button>`;
+const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','price-icon')} ${state.gold} · ${picture('ui/ic_gem','price-icon')} ${state.gem}</p>`;
+function panels() {
+  if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160))));
+  if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
+  if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
+  if(panel==='shop')return dialog('상점',`${balance()}<div class="choices cards shop-cards">${state.shop.map((id,i)=>{
+    const status=itemStatus(id,i), item=ITEMS[id];
+    return `<button class="btn" data-buy="${i}" ${status.blocked?'disabled':''}>${picture('item/'+id,'card-art')}<b>${item.name}</b><small>${item.d}<br>${status.blocked||`${picture('ui/ic_gold','price-icon')} ${item.g} · ${picture('ui/ic_gem','price-icon')} ${item.m}`}${status.count!==null?`<br>보유 ${status.count}/${ITEM_LIMIT}`:''}</small></button>`;
+  }).join('')}</div>${feedback()}<div class="close-row"><button class="btn" data-act="refresh">새로고침 · ${picture('ui/ic_gold','price-icon')} ${shopRefreshCost(state)}</button><button class="btn" data-act="close-panel">닫기</button></div>`,false);
+  if(panel==='train')return dialog('병종 훈련',`${balance()}<p class="train-note">체력·공격력이 레벨당 4% 증가합니다. 합성 프리즘은 재료 세 병종의 훈련 평균을 적용합니다.</p><div class="choices cards train">${CLS.map(cls=>{
+    const level=state.training[cls], maxed=level>=TRAIN_LIMIT, count=state.army.filter(u=>u.cls===cls).length;
+    const fused=state.army.filter(u=>u.fused?.includes(cls)).length;
+    return `<button class="btn" data-train="${cls}" ${maxed?'disabled':''}>${picture('units/'+cls,'card-art')}<b>${CLASSES[cls].name} Lv.${level}</b><small>체력·공격력 +${level*4}%<br>보유 ${count}명${fused?` · 융합 ${fused}명`:''}</small><span class="cost">${maxed?'최대 레벨':picture('ui/ic_gold','price-icon')+' '+trainCost(state,cls)}</span></button>`;
+  }).join('')}</div>${feedback()}`);
+  if(panel==='fusion')return fusionPanel();
+  return '';
+}
 const symbolImg=v=>picture('ui/sym_'+(CLS[v]||'wild'));
 // 스핀·넛지: 상태를 먼저 확정해 저장하고, 상단 재화와 대기석은 릴이 다 멈춘 뒤에 갱신한다.
 function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle();render();return;}spinning=true;render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
 const spin=a.type==='spin',cols=spin?[0,1,2]:[a.col],fillers=cols.map(c=>spin?[...Array.from({length:14+c*6},()=>symbolImg(Math.floor(Math.random()*7))),...[0,3,6].map(r=>symbolImg(old[c+r]))]:[symbolImg(old[c+6])]);
 playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle();render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
 // 실행 직후: 진행 중인 캠페인이 있으면 첫 화면을 건너뛰고 그 정비 화면으로 간다.
-export function enterLast(){if(view==='campaign'&&!confirmNew&&state?.campaign&&(state.wave<=10||state.coreOffer)){view='prep';render();}}
+export function enterLast() {
+  if(view==='campaign'&&!loadIssue&&!confirmNew&&state?.campaign&&(state.wave<=10||state.coreOffer)){
+    settle();
+    if (!state.pending&&state.spins>0&&state.lastPayout?.grid.every((value,index)=>value===state.grid[index])) lastResult=state.lastPayout;
+    view='prep';
+    render();
+  }
+}
 const autoControl=()=>`<label class="auto"><input type="checkbox" data-auto ${autoPlay?'checked':''}> 자동 진행</label>`;
 const bossWave=w=>w===5||w===10;
-function render(){playMusic(view==='battle'&&sim&&bossWave(sim.before.wave)?'boss':state&&view!=='campaign'?state.campaign:'forest');fit();if(!state||view==='campaign'){app.className='app prep';app.innerHTML=`<div class="bg forest"></div>${campaignPanel()}`;return;}let battle=view==='battle';app.className='app '+(battle?'battle':'prep')+(drawer&&drawerOpen&&!battle?' spin':'');app.innerHTML=`<div class="bg ${state.campaign}"></div>${hud()}${board(battle)}${battle?`<footer class="foot battlefoot">${autoControl()}<button class="btn" data-act="speed">배속 ×${speed}</button><button class="btn" data-act="skip">건너뛰기</button></footer>`:footer()}${drawer&&!battle?spinDrawer():''}${notice&&!drawer?`<div class="game-notice">${notice}</div>`:''}${!battle?unitCard()+panels():''}`;if(battle)drawFrame();}
+function bossHud() {
+  if (!bossWave(sim.before.wave)) return '';
+  const campaign=CAMPAIGNS.find(c=>c.id===sim.before.campaign);
+  const id=sim.before.wave===5?campaign.mid:campaign.boss;
+  return `<div class="bossbar" data-boss="${id}" role="progressbar" aria-label="${ENEMIES[id].name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i><b>${ENEMIES[id].name}</b></div>`;
+}
+function updateSaveStatus() {
+  app.classList.toggle('save-error',saveFailed&&!loadIssue&&!confirmNew);
+  const status=saveStatus();
+  app.querySelector('.save-indicator')?.remove();
+  if(status)app.insertAdjacentHTML('beforeend',`<div class="save-indicator">${status}</div>`);
+  document.querySelector('#settings-save').innerHTML=status;
+}
+function battleOverlay() {
+  app.querySelector('.shade')?.remove();
+  for (const tile of app.querySelectorAll('.tile [role=tooltip]')) tile.remove();
+  if (panel==='codex') app.insertAdjacentHTML('beforeend',panels());
+  else if(tip!==null) {
+    const terrain=sim.before.terrain.find(t=>t.x===tip%8&&t.y===Math.floor(tip/8));
+    app.querySelector(`[data-i="${tip}"]`)?.insertAdjacentHTML('beforeend',bubble(tip,null,terrain,true));
+  }
+}
+function render() {
+  const battle=view==='battle', result=view==='result';
+  playMusic((battle||result)&&sim&&bossWave(sim.before.wave)?'boss':state&&view!=='campaign'?state.campaign:'forest');
+  fit();
+  if(!state||view==='campaign'){
+    app.className='app prep';
+    app.innerHTML=`<div class="bg forest"></div>${campaignPanel()}`;
+  } else if (battle||result) {
+    if (!app.querySelector('.actors')) {
+      app.innerHTML=`<div class="bg ${state.campaign}"></div>${hud()}${bossHud()}${board(true)}<footer class="foot battlefoot">${autoControl()}<button class="btn" data-act="speed">배속 ×${speed}</button><button class="btn" data-act="skip">건너뛰기</button></footer>`;
+    }
+    app.className='app battle'+(result?' result':'')+(bossWave(sim.before.wave)?' boss-wave':'');
+    if (result) {
+      app.querySelector('.hud').outerHTML=hud();
+      app.querySelector('.battlefoot').hidden=true;
+      app.querySelector('.bossbar')?.remove();
+      battleOverlay();
+      showResult();
+    } else {
+      battleOverlay();
+      drawFrame();
+    }
+  } else {
+    app.className='app prep'+(drawer&&drawerOpen?' spin':'');
+    const overlay=panels();
+    app.innerHTML=`<div class="bg ${state.campaign}"></div>${hud()}${board(false)}${footer()}${drawer?spinDrawer():''}${notice&&!drawer&&!overlay?`<div class="game-notice" role="status">${notice}</div>`:''}${unitCard()}${overlay}`;
+  }
+  updateSaveStatus();
+}
 // 캐릭터 요소는 id별로 재사용한다. 매 프레임 새로 만들면 모션이 첫 컷에서 다시 시작해 멈춰 보인다.
 const at=o=>({x:o.x/800*100,y:(o.y+.62)/3*100});
-function actorNode(layer,key,cls,art,level){let n=layer.nodes.get(key);if(!n){n=document.createElement('div');n.className=cls;n.innerHTML=`<i class="unit idle" style="background-image:url('${asset('anim/'+art)}')"></i>${level||''}<div class="hp"><i></i></div>`;n.firstChild.style.setProperty('--unit-scale',scales[art]||1);layer.appendChild(n);layer.nodes.set(key,n);}return n;}
+function actorNode(layer,key,cls,art,extra=''){let n=layer.nodes.get(key);if(!n){n=document.createElement('div');n.className=cls;n.innerHTML=`<i class="unit idle" style="background-image:url('${asset('anim/'+art)}')"></i>${extra}<div class="hp"><i></i></div>`;n.firstChild.style.setProperty('--unit-scale',scales[art]||1);layer.appendChild(n);layer.nodes.set(key,n);}return n;}
 function pose(n,state){const el=n.firstChild,cls='unit '+state;if(el.className!==cls)el.className=cls;}
 function place(n,o,dy){n.style.zIndex=['b1','b2','x3k','x3m','j1','j2'].includes(o.enemy)?1:2+Math.round(o.y*1.5);n.style.setProperty('--depth',(.92+.08*Math.max(0,Math.min(2,(o.y+dy)-.5))).toFixed(3));n.style.left=o.x/800*100+'%';n.style.top=(o.y+dy)/3*100+'%';n.lastChild.firstChild.style.width=Math.max(0,o.hp/o.mhp*100)+'%';}
 function drawFrame(){if(!sim)return;const actors=app.querySelector('.actors');if(!actors)return;const i=Math.min(sim.index,sim.frames.length-1),f=sim.frames[i];if(!f)return;
 if(!actors.nodes){actors.nodes=new Map();actors.innerHTML='<div class="telegraphs"></div><div class="fxlayer"></div>';sim.drawn=f.tick-1;sim.busy={};}
-const prev=sim.frames[Math.max(0,i-1)],fx=actors.querySelector('.fxlayer');setFxSpeed(speed);
+const prev=sim.frames[Math.max(0,i-1)],fx=actors.querySelector('.fxlayer');
+const bossbar=app.querySelector('.bossbar');
+if(bossbar){
+  const boss=f.enemies.find(e=>e.enemy===bossbar.dataset.boss);
+  const percent=boss?Math.max(0,Math.round(boss.hp/boss.mhp*100)):100;
+  bossbar.firstElementChild.style.width=percent+'%';
+  bossbar.setAttribute('aria-valuenow',percent);
+}
+setFxSpeed(speed);
 // 지난 그리기 이후의 타격만 연출한다(건너뛴 프레임 포함, 최대 5틱).
-const fresh=sim.events.filter(e=>e.tick>Math.max(sim.drawn,f.tick-5)&&e.tick<=f.tick&&(e.type==='damageEnemy'||e.type==='damageUnit'||e.type==='heal'));sim.drawn=f.tick;const swung=new Set();
-for(const e of fresh){if(e.type==='heal'){const target=f.units.find(x=>x.id===e.id),u=f.units.find(x=>String(x.id)===e.source);if(!target)continue;if(u&&!swung.has('u'+u.id)){swung.add('u'+u.id);sim.busy['u'+u.id]=f.tick+4;burst(fx,'holy cast-ring prism-saint',at(u),26,360);sfx('heal',.5);}burst(fx,'healing prism-saint',at(target),20,480);dmgNum(fx,at(target),'+'+Math.round(e.amount),'heal');}else if(e.type==='damageEnemy'){const target=f.enemies.find(x=>x.id===e.id),u=f.units.find(x=>String(x.id)===e.source),info=sim.units.find(x=>String(x.id)===e.source);if(!target)continue;if(u&&info&&!swung.has('u'+u.id)){swung.add('u'+u.id);sim.busy['u'+u.id]=f.tick+4;attackFx(fx,info,at(u),at(target),null,null,Math.round(e.amount),0,false,info.kind==='ranger'||info.kind==='dragoon');}else dmgNum(fx,at(target),Math.round(e.amount));}
-else{const target=f.units.find(x=>x.id===e.id);if(!target)continue;const foe=f.enemies.filter(x=>x.enemy===e.source&&x.hp>0).sort((a,b)=>Math.abs(a.y-target.y)-Math.abs(b.y-target.y)||a.x-b.x)[0];if(foe)sim.busy['e'+foe.id]=f.tick+4;burst(fx,'foe-hit',at(target),6,300);dmgNum(fx,at(target),'−'+Math.round(e.amount),'foe');}}
+const fresh=sim.events.filter(e=>e.tick>Math.max(sim.drawn,f.tick-5)&&e.tick<=f.tick&&(e.type==='damageEnemy'||e.type==='damageUnit'||e.type==='heal'||e.type==='bossAttack'));sim.drawn=f.tick;const swung=new Set();
+for(const e of fresh){
+  if(e.type==='bossAttack'){
+    const frame=sim.frames[e.tick-sim.frames[0].tick]||f;
+    const source=frame.enemies.find(x=>x.enemy===(e.source||e.enemy));
+    if(!source)continue;
+    sim.busy['e'+source.id]=f.tick+4;
+    const fallback=frame.units.find(u=>u.id===e.target);
+    const targets=e.targets||(fallback?[fallback]:[]);
+    bossFx(fx,e.kind,at(source),targets.map(at),e.area);
+    continue;
+  }
+  if(e.type==='heal'){const target=f.units.find(x=>x.id===e.id),u=f.units.find(x=>String(x.id)===e.source);if(!target)continue;if(u&&!swung.has('u'+u.id)){swung.add('u'+u.id);sim.busy['u'+u.id]=f.tick+4;burst(fx,'holy cast-ring prism-saint',at(u),26,360);sfx('heal',.5);}burst(fx,'healing prism-saint',at(target),20,480);dmgNum(fx,at(target),'+'+Math.round(e.amount),'heal');}else if(e.type==='damageEnemy'){const target=f.enemies.find(x=>x.id===e.id),u=f.units.find(x=>String(x.id)===e.source),info=sim.units.find(x=>String(x.id)===e.source);if(!target)continue;if(u&&info&&!swung.has('u'+u.id)){swung.add('u'+u.id);sim.busy['u'+u.id]=f.tick+4;attackFx(fx,info,at(u),at(target),null,null,Math.round(e.amount),0,false,info.kind==='ranger'||info.kind==='dragoon');}else dmgNum(fx,at(target),e.amount===0?'막음':Math.round(e.amount),e.amount===0?'blocked':'');}
+else{const target=f.units.find(x=>x.id===e.id);if(!target)continue;const foe=f.enemies.filter(x=>x.enemy===e.source&&x.hp>0).sort((a,b)=>Math.abs(a.y-target.y)-Math.abs(b.y-target.y)||a.x-b.x)[0];if(foe)sim.busy['e'+foe.id]=f.tick+4;const signature=fresh.some(hit=>hit.type==='bossAttack'&&hit.tick===e.tick&&(hit.source||hit.enemy)===e.source&&(hit.targets?.some(t=>t.id===e.id)||hit.target===e.id));
+if(!signature)burst(fx,'foe-hit',at(target),6,300);
+dmgNum(fx,at(target),e.amount===0?'막음':'−'+Math.round(e.amount),e.amount===0?'blocked':'foe');}}
 actors.querySelector('.telegraphs').innerHTML=sim.events.filter(e=>e.type==='telegraph'&&e.tick<=f.tick&&e.at>f.tick).map(e=>{let x=e.kind==='line'?0:(e.x||0)*12.5,y=(e.y||0)*100/3,w=e.kind==='line'?100:e.kind==='trap'?12.5:25,h=e.kind==='area'?200/3:100/3;return `<div class="telegraph" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;right:auto;bottom:auto"></div>`}).join('');
 for(const u of f.units){const info=sim.units.find(x=>x.id===u.id),n=actorNode(actors,'u'+u.id,'actor-ally',unitKey(info),levelTag(info)),was=prev.units.find(x=>x.id===u.id);place(n,u,1);n.classList.toggle('dead',u.hp<=0);if(u.hp<=0&&was?.hp>0)sfx('unit_die',.7);pose(n,u.hp<=0?'fallen':sim.busy['u'+u.id]>f.tick?'attack':was&&(was.x!==u.x||was.y!==u.y)?'walk':'idle');}
-for(const e of f.enemies){const key='e'+e.id;if(e.hp<=0){const n=actors.nodes.get(key);if(n){n.remove();actors.nodes.delete(key);sfx(enemySize(e.enemy)>=100?'enemy_die_big':'enemy_die',.7);burst(fx,'foe-hit',at(e),10,360);}continue;}const n=actorNode(actors,key,'enemy',e.enemy),was=prev.enemies.find(x=>x.id===e.id);n.dataset.enemy=e.enemy;n.style.setProperty('--drop',enemyDrop[e.enemy]||0);n.style.setProperty('--hp-top',`${Math.max(0,((e.enemy==='d1'?.53:.906)-(enemyInk[e.enemy]||160)/256-.07)*100).toFixed(1)}%`);n.style.setProperty('--enemy-size',enemySize(e.enemy)+'px');place(n,e,1);pose(n,sim.busy[key]>f.tick?'attack':was&&(was.x!==e.x||was.y!==e.y)?'walk':'idle');}}
-function battle(){const before=structuredClone(state);if(!action({type:'battle',rules:4})){render();return;}sim={frames:state.lastBattle.events.filter(e=>e.type==='frame'),events:state.lastBattle.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result:state.lastBattle};speed=battleSpeed;drawer=false;drawerOpen=false;clearTimeout(closing);view='battle';render();sfx('wave_start',.7);if(bossWave(before.wave))sfx('boss_roar');requestAnimationFrame(tick);}
+for(const e of f.enemies){const key='e'+e.id;if(e.hp<=0){const n=actors.nodes.get(key);if(n){n.remove();actors.nodes.delete(key);sfx(enemySize(e.enemy)>=100?'enemy_die_big':'enemy_die',.7);burst(fx,'foe-hit',at(e),10,360);}continue;}const n=actorNode(actors,key,'enemy',e.enemy),was=prev.enemies.find(x=>x.id===e.id);n.dataset.enemy=e.enemy;n.classList.toggle('wave-boss',e.enemy===bossbar?.dataset.boss);n.style.setProperty('--drop',enemyDrop[e.enemy]||0);n.style.setProperty('--hp-top',`${Math.max(0,((e.enemy==='d1'?.53:.906)-(enemyInk[e.enemy]||160)/256-.07)*100).toFixed(1)}%`);n.style.setProperty('--enemy-size',enemySize(e.enemy)+'px');place(n,e,1);pose(n,sim.busy[key]>f.tick?'attack':was&&(was.x!==e.x||was.y!==e.y)?'walk':'idle');}}
+function battle() {
+  if(!canContinue()){render();return;}
+  clearTimeout(autoTimer);
+  const before=state;
+  if(!action({type:'battle',rules:5})){render();return;}
+  const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
+  sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
+    gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};
+  speed=battleSpeed;
+  drawer=false;
+  drawerOpen=false;
+  panel='';
+  tip=null;
+  clearTimeout(closing);
+  view='battle';
+  render();
+  sfx('wave_start',.7);
+  if(bossWave(before.wave))sfx('boss_roar');
+  requestAnimationFrame(tick);
+}
 function tick(t){if(!sim||view!=='battle')return;sim.elapsed+=(t-sim.last)*speed;sim.last=t;const index=Math.min(sim.frames.length-1,Math.floor(sim.elapsed/100));if(index!==sim.index){sim.index=index;drawFrame();}if(sim.elapsed>=sim.frames.length*100){finish();return;}requestAnimationFrame(tick);}
-function finish(){if(!sim||view!=='battle')return;view='result';sfx(sim.result.win?'victory':'defeat');showResult();}
-// 결과 창은 자동 진행이 이어지는지, 멈췄다면 왜 멈췄고 무엇을 해야 하는지 항상 알려 준다.
-function showResult(){const result=sim.result,canGo=!state.offer&&state.wave<=10&&(!state.coreOffer||autoPlay);
-const status=state.offer?['stop','퍽을 하나 골라야 다음 웨이브로 갈 수 있어요']:state.wave>10?['stop',`전장 클리어! ${state.coreOffer?'정비하기에서 코어 보상을 고르세요':'정비하기를 눌러 주세요'}`]:!canGo?['stop','코어 보상을 골라야 해요 · 정비하기를 눌러 선택하세요']:!autoPlay?null:result.win?['go','잠시 뒤 다음 웨이브를 시작합니다']:['stop','패배해서 자동 진행을 멈췄어요'];
-const perks=state.offer?`<div class="choices cards outcome-perks">${state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('')}</div>`:'';
-app.querySelector('.shade')?.remove();
-app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${perks?'choosing':''}"><b>${result.win?'승리!':'패배'}</b><p>${result.win?'웨이브 방어 성공':'같은 웨이브에 재도전하세요'}</p>${status?`<p class="outcome-status ${status[0]}" role="status">${autoPlay&&status[0]==='stop'&&result.win&&state.wave<=10?'자동 진행 일시 정지 · ':''}${status[1]}</p>`:''}${perks}${autoControl()}<div class="outcome-actions"><button class="btn" data-act="return">정비하기</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);scheduleAuto();}
-function scheduleAuto(){clearTimeout(autoTimer);if(view==='result'&&autoPlay&&sim?.result.win&&!state.offer&&state.wave<=10)autoTimer=setTimeout(nextWave,1500);}
-function leaveResult(){clearTimeout(autoTimer);if(sim?.result.win)lastResult=null;sim=null;view=state.wave>10&&!state.coreOffer?'campaign':'prep';selected=null;}
-function nextWave(){if(view!=='result')return;leaveResult();if(view==='prep'&&!state.offer)battle();else render();}
-app.addEventListener('change',e=>{if(!e.target.matches('[data-auto]'))return;autoPlay=e.target.checked;try{localStorage.setItem('slot-defense.auto',autoPlay?'1':'0');}catch{/* 이번 실행에만 적용 */}scheduleAuto();if(view==='prep')render();else if(view==='result')showResult();});
+function finish(){
+  if(!sim||view!=='battle')return;
+  view='result';
+  panel='';
+  tip=null;
+  sfx(sim.result.win?'victory':'defeat');
+  render();
+}
+const canContinue = () => !state.offer && !state.coreOffer && state.wave<=10;
+function showResult(){
+  const result=sim.result, canGo=canContinue();
+  const choice=state.offer||state.coreOffer;
+  const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
+  const status=reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${autoPlay&&choice?'자동 진행 일시 정지 · ':''}${reason}</p>`:'';
+  const rewards=`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem}</p>`;
+  const damage=result.win?'':`<p class="outcome-rewards">누수 ${result.leaked} · 성 피해 ${Math.min(sim.before.castle,result.leaked)} · 성 체력 ${sim.before.castle} → ${sim.castle}${result.leaked>=sim.before.castle?' (0에서 5로 회복)':''}</p>`;
+  const options=choice?`<div class="choices cards outcome-perks">${state.offer?perkCards():coreCards()}</div>`:'';
+  app.querySelector('.shade')?.remove();
+  app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${damage}${status}${options}${feedback()}<div class="outcome-actions">${autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
+  scheduleAuto();
+}
+function scheduleAuto(){
+  clearTimeout(autoTimer);
+  if(view==='result'&&autoPlay&&sim?.result.win&&canContinue()&&!saveFailed&&document.querySelector('#settings').hidden)autoTimer=setTimeout(nextWave,1500);
+}
+function leaveResult(){
+  clearTimeout(autoTimer);
+  if(sim?.result.win)lastResult=null;
+  sim=null;
+  view=state.wave>10?'campaign':'prep';
+  selected=null;
+  panel='';
+  tip=null;
+  notice='';
+}
+function nextWave(){
+  if(view!=='result'||!canContinue())return;
+  leaveResult();
+  app.querySelector('.field')?.remove();
+  battle();
+}
+app.addEventListener('change',e=>{
+  if(!e.target.matches('[data-auto]'))return;
+  autoPlay=e.target.checked;
+  try{localStorage.setItem('slot-defense.auto',autoPlay?'1':'0');}catch{/* 이번 실행에만 적용 */}
+  if(view==='result')showResult();
+});
 // 끌어다 놓기: 병사 위 = 흡수, 빈 칸 = 이동, 대기석 = 회수.
 const unitAt=el=>{if(!el)return null;const b=el.closest('[data-unit]');if(b)return state.army.find(u=>u.id===Number(b.dataset.unit));const t=el.closest('.tile.deploy');if(!t)return null;const i=Number(t.dataset.i);return state.army.find(u=>u.x===i%8&&u.y===Math.floor(i/8))||null;};
 function dropAt(source,el){const target=unitAt(el);if(target){if(target.id===source.id)return null;const m=mergePreview(source,target);return m?{kind:'merge',target,el:el.closest('[data-unit],.tile'),text:`${unitName(target)} ${m.gain}`}:{kind:'no',el:el.closest('[data-unit],.tile'),text:'더 흡수할 수 없어요'};}
@@ -150,18 +461,210 @@ art:u=>asset('units/'+unitKey(u)),hover:dropAt,
 drop:(source,el)=>{const to=dropAt(source,el);if(!to||to.kind==='no'){if(to){sfx('bad');}render();return;}
 if(to.kind==='merge'){if(action({type:'absorb',source:source.id,target:to.target.id}))selected=to.target.id;}else{action({type:'move',id:source.id,x:to.x??null,y:to.y??null});selected=null;}
 render();if(to.kind==='merge')app.querySelector(to.target.x===null?`[data-unit="${to.target.id}"]`:`[data-i="${to.target.y*8+to.target.x}"]`)?.classList.add('merged');}});
-app.addEventListener('click',e=>{let el=e.target.closest('button,[data-i]');if(spinning)return;if(!el){if(tip!==null){tip=null;render();}return;}let d=el.dataset,a=d.act;if(el.tagName==='BUTTON'&&a!=='roll'&&!d.nudge)sfx(['shop','growth','train','codex','drawer'].includes(a)?'lock':'tap',.6);
-const had=tip;tip=null;if(d.i!==undefined&&!drawer&&!panel){const i=Number(d.i);if(had!==i&&state.terrain.some(t=>t.x===i%8&&t.y===Math.floor(i/8)))tip=i;if(view!=='prep'||i%8>=4){render();return;}}else if(had!==null)app.querySelector('[role=tooltip]')?.remove();
-if(d.start){if(!state)state=createGame(Date.now()>>>0);if(action({type:'start',campaign:d.start,resume:true})){view='prep';selected=null;panel='';lastResult=null;}render();return;}
-if(a==='continue'){view='prep';render();return;}if(a==='new-game'){confirmNew=true;render();return;}if(a==='cancel-new'){confirmNew=false;render();return;}if(a==='confirm-new'){state=createGame(Date.now()>>>0);confirmNew=false;action({type:'start',campaign:'forest'});view='prep';selected=null;render();return;}if(a==='settings'){document.querySelector('#settings').hidden=false;return;}if(a==='campaign'){view='campaign';panel='';render();return;}
-if(a==='drawer'){clearTimeout(closing);drawer=true;drawerOpen=false;notice='';render();app.querySelector('.drawer').getBoundingClientRect();drawerOpen=true;app.classList.add('spin');return;}if(a==='close-drawer'){if(state.pending){action({type:'resolve'});notice=payoutText(lastResult);}mode='';drawerOpen=false;app.classList.remove('spin');closing=setTimeout(()=>{drawer=false;render();},420);return;}if(a==='roll'){reelAction({type:'spin'});return;}if(a==='blast'){mode=mode==='blast'?'':'blast';render();return;}if(d.nudge){const [col,dir]=d.nudge.split(':').map(Number);reelAction({type:'nudge',col,dir});return;}
-if(d.symbol!==undefined&&mode==='blast'){const index=Number(d.symbol);action({type:'blast',index});mode='';settle();render();return;}
-if(d.unit){selected=Number(d.unit);render();return;}if(d.i!==undefined&&view==='prep'&&!drawer&&!panel){let i=Number(d.i),x=i%8,y=Math.floor(i/8);if(x>=4)return;let u=state.army.find(u=>u.x===x&&u.y===y);if(u&&selected===u.id){action({type:'move',id:u.id,x:null,y:null});selected=null;}else if(u){selected=u.id;}else if(selected!==null){action({type:'move',id:selected,x,y});}render();return;}
-if(a==='battle'){battle();return;}if(a==='speed'){speed=speed===1?2:speed===2?4:1;battleSpeed=speed;try{localStorage.setItem('slot-defense.speed',String(speed));}catch{/* 이번 실행에만 적용 */}el.textContent=`배속 ×${speed}`;return;}if(a==='skip'){finish();return;}if(a==='return'){leaveResult();render();return;}if(a==='next'){nextWave();return;}if(d.perk&&view==='result'){action({type:'perk',perk:d.perk});showResult();return;}
-if(a==='deselect'){selected=null;render();return;}if(a==='recall'){action({type:'move',id:selected,x:null,y:null});render();return;}
-if(['shop','train','codex'].includes(a)){panel=a;mode='';render();return;}if(d.codex){codexTab=d.codex;render();return;}if(a==='close-panel'){panel='';mode='';fusion=[];fuseKind='';render();return;}
-if(d.buy!==undefined)action({type:'buy',index:Number(d.buy)});else if(d.train)action({type:'train',cls:d.train});else if(a==='refresh')action({type:'shopRefresh'});else if(d.perk)action({type:'perk',perk:d.perk});else if(d.core){action({type:'core',core:d.core});if(state.wave>10)view='campaign';}else if(a==='reroll')action({type:'rerollCore'});else if(d.evolve)action({type:'evolve',id:selected,choice:d.evolve});else if(a==='fusion'){panel='fusion';fusion=[];fuseKind='';}else if(d.fuseKind){fuseKind=d.fuseKind;}else if(a==='fuse-back'){fuseKind='';}else if(d.fusionUnit){const id=Number(d.fusionUnit);fusion=fusion.includes(id)?fusion.filter(x=>x!==id):fusion.length<3?[...fusion,id]:fusion;}else if(d.fuse){if(action({type:'fuse',ids:fusion,kind:d.fuse})){panel='';selected=state.army.at(-1).id;fusion=[];fuseKind='';notice=`${unitName(state.army.at(-1))} 합성 성공!`;}}render();
+function codexClick(d) {
+  if(d.codex) { codexTab=d.codex; codexPage=0; }
+  else if(d.codexPage!==undefined) codexPage=Number(d.codexPage);
+  else if(d.act==='close-panel') panel='';
+  else return false;
+  render();
+  return true;
+}
+function saveControl(a) {
+  if(a==='export-save'){exportSave();return true;}
+  if(a!=='retry-save')return false;
+  if(state)persist();
+  if(spinning)updateSaveStatus();else render();
+  return true;
+}
+document.querySelector('#settings-save').addEventListener('click',e=>saveControl(e.target.closest('button')?.dataset.act));
+app.addEventListener('click',e=>{
+  const el=e.target.closest('button,[data-i]');
+  if (!el) {
+    if(tip!==null&&view!=='result'){tip=null;render();}
+    return;
+  }
+  const d=el.dataset, a=d.act;
+  if(saveControl(a))return;
+  if(spinning)return;
+  if(el.tagName==='BUTTON'&&a!=='roll'&&!d.nudge)sfx(['shop','train','codex','drawer'].includes(a)?'lock':'tap',.6);
+  if(a==='settings'){document.querySelector('#settings').hidden=false;clearTimeout(autoTimer);return;}
+  if(view==='result'){
+    if(a==='return'){leaveResult();render();}
+    else if(a==='next')nextWave();
+    else if(d.perk||d.core||a==='reroll'){
+      action(d.perk?{type:'perk',perk:d.perk}:d.core?{type:'core',core:d.core}:{type:'rerollCore'});
+      render();
+    }
+    return;
+  }
+  if(a==='codex'){
+    panel='codex';
+    tip=null;
+    notice='';
+    render();
+    return;
+  }
+  if(panel==='codex'){codexClick(d);return;}
+  if(d.i!==undefined&&!drawer&&!panel){
+    const i=Number(d.i), shown=view==='battle'?sim.before:state;
+    const shownTerrain=tip!==i&&shown.terrain.some(t=>t.x===i%8&&t.y===Math.floor(i/8));
+    const had=tip;
+    tip=shownTerrain?i:null;
+    if(view==='battle'||i%8>=4||had===i){render();return;}
+  } else {
+    tip=null;
+  }
+  if(view==='battle'){
+    if(a==='skip')finish();
+    else if(a==='speed'){
+      speed=speed===1?2:speed===2?4:1;
+      battleSpeed=speed;
+      try{localStorage.setItem('slot-defense.speed',String(speed));}catch{/* 이번 실행에만 적용 */}
+      el.textContent=`배속 ×${speed}`;
+    }
+    return;
+  }
+  if(a==='campaign'){view='campaign';panel='';notice='';render();return;}
+  if(view==='campaign'){
+    if(a==='retry-load'){
+      readSave();
+      if(!loadIssue)enterLast();
+      render();
+    } else if(a==='new-game'||a==='restore-save'){
+      confirmNew=a==='restore-save'?'backup':'new';
+      render();
+    } else if(a==='cancel-new'){
+      confirmNew='';
+      render();
+    } else if(a==='confirm-new'&&confirmNew){
+      const next=confirmNew==='backup'?previous:act(createGame(Date.now()>>>0),{type:'start',campaign:'forest'});
+      if(next&&persist(next,true)){
+        state=next;
+        confirmNew='';
+        lastResult=null;
+        benchPage=0;
+        selected=null;
+        view=state.wave>10&&!state.coreOffer?'campaign':'prep';
+        settle();
+      }
+      render();
+    } else if(!loadIssue&&(d.start||a==='continue')){
+      if(d.start){
+        if(!state)state=createGame(Date.now()>>>0);
+        if(!action({type:'start',campaign:d.start,resume:true})){render();return;}
+      }
+      view='prep';
+      benchPage=0;
+      selected=null;
+      panel='';
+      if(d.start)lastResult=null;
+      settle();
+      render();
+    }
+    return;
+  }
+  if(a==='drawer'){
+    clearTimeout(closing);
+    drawer=true;
+    drawerOpen=false;
+    notice='';
+    render();
+    app.querySelector('.drawer').getBoundingClientRect();
+    drawerOpen=true;
+    app.classList.add('spin');
+    return;
+  }
+  if(a==='close-drawer'){
+    if(state.pending)action({type:'resolve'});
+    notice=payoutText(lastResult);
+    mode='';
+    drawerOpen=false;
+    app.classList.remove('spin');
+    closing=setTimeout(()=>{drawer=false;render();},420);
+    return;
+  }
+  if(a==='roll'){reelAction({type:'spin'});return;}
+  if(a==='blast'){mode=mode==='blast'?'':'blast';render();return;}
+  if(d.nudge){const [col,dir]=d.nudge.split(':').map(Number);reelAction({type:'nudge',col,dir});return;}
+  if(d.symbol!==undefined&&mode==='blast'){
+    if(action({type:'blast',index:Number(d.symbol)}))settle();
+    mode='';
+    render();
+    return;
+  }
+  if(d.unit){selected=Number(d.unit);render();return;}
+  if(d.i!==undefined&&!drawer&&!panel){
+    const i=Number(d.i), x=i%8,y=Math.floor(i/8);
+    const u=state.army.find(u=>u.x===x&&u.y===y);
+    if(u&&selected===u.id){action({type:'move',id:u.id,x:null,y:null});selected=null;}
+    else if(u)selected=u.id;
+    else if(selected!==null)action({type:'move',id:selected,x,y});
+    render();
+    return;
+  }
+  if(a==='battle'){battle();return;}
+  if(a==='bench-page'){
+    benchPage=(benchPage+1)%Math.ceil(state.army.filter(u=>u.x===null).length/5);
+  } else if(a==='deselect')selected=null;
+  else if(a==='recall')action({type:'move',id:selected,x:null,y:null});
+  else if(a==='shop'||a==='train'){
+    panel=a;
+    mode='';
+    notice='';
+  } else if(a==='close-panel'){
+    panel='';
+    mode='';
+    fusion=[];
+    fuseKind='';
+    notice='';
+  } else if(d.buy!==undefined){
+    const item=ITEMS[state.shop[Number(d.buy)]];
+    if(action({type:'buy',index:Number(d.buy)}))notice=`${item.name} 구매 완료`;
+    else if(notice==='재화가 부족합니다.')notice=`재화가 부족합니다. ${item.name}에 골드 ${item.g} · 다이아 ${item.m} 필요`;
+  } else if(d.train){
+    const cost=trainCost(state,d.train);
+    if(action({type:'train',cls:d.train}))notice=`${CLASSES[d.train].name} 훈련 완료 · Lv.${state.training[d.train]}`;
+    else if(notice==='골드가 부족합니다.')notice=`골드가 부족합니다. ${cost} 필요`;
+  } else if(a==='refresh')action({type:'shopRefresh'});
+  else if(d.perk)action({type:'perk',perk:d.perk});
+  else if(d.core){if(action({type:'core',core:d.core})&&state.wave>10)view='campaign';}
+  else if(a==='reroll')action({type:'rerollCore'});
+  else if(d.evolve)action({type:'evolve',id:selected,choice:d.evolve});
+  else if(a==='fusion'){
+    panel='fusion';
+    fusion=[];
+    fuseKind='';
+    fusionClass='';
+    fusionPage=0;
+  } else if(d.fusionClass){
+    fusionClass=d.fusionClass;
+    fusionPage=0;
+  } else if(a==='fuse-page'){
+    const count=state.army.filter(u=>canFuse(u)&&u.cls===fusionClass&&!fusion.includes(u.id)).length;
+    fusionPage=(fusionPage+1)%Math.ceil(count/4);
+  } else if(d.fuseKind)fuseKind=d.fuseKind;
+  else if(a==='fuse-back')fuseKind='';
+  else if(d.fusionUnit){
+    const id=Number(d.fusionUnit);
+    fusion=fusion.includes(id)?fusion.filter(x=>x!==id):fusion.length<3?[...fusion,id]:fusion;
+    if(!fusion.includes(id))fusionPage=0;
+    else {
+      const available=CLS.find(c=>state.army.some(u=>u.cls===c&&canFuse(u))&&!fusion.some(v=>state.army.find(u=>u.id===v)?.cls===c));
+      if(available){fusionClass=available;fusionPage=0;}
+    }
+  } else if(d.fuse&&action({type:'fuse',ids:fusion,kind:d.fuse})){
+    panel='';
+    const unit=last(state.army);
+    selected=unit.id;
+    fusion=[];
+    fuseKind='';
+    notice=`${unitName(unit)} 합성 성공!`;
+  }
+  render();
 });
 const soundButton=document.querySelector('#sound-toggle');const soundLabel=()=>soundButton.textContent=soundOn()?'소리 끄기':'소리 켜기';soundLabel();soundButton.addEventListener('click',()=>{setSound(!soundOn());soundLabel();});
-document.querySelector('#settings-close').addEventListener('click',()=>document.querySelector('#settings').hidden=true);
+document.querySelector('#settings-close').addEventListener('click',()=>{
+  document.querySelector('#settings').hidden=true;
+  if(view==='result')showResult();
+});
 render();

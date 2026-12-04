@@ -3,6 +3,7 @@
 export function playReels(box, cols, finals, fillers, durations, onStop, done) {
   const cells = [...box.querySelectorAll('.drawer-symbol')];
   let left = cols.length;
+  if (!left) { setTimeout(done, 260); return; }
   cols.forEach((c, n) => {
     const own = [finals[c], finals[c + 3], finals[c + 6]], items = [...own, ...fillers[n]], total = items.length;
     const reel = document.createElement('div');
@@ -13,16 +14,33 @@ export function playReels(box, cols, finals, fillers, durations, onStop, done) {
     own.forEach((_, r) => cells[c + r * 3].classList.add('hidden'));
     const strip = reel.firstChild, from = -(total - 3) / total * 100, over = 18 / total;
     if (total > 5) strip.classList.add('fast');
-    setTimeout(() => strip.classList.remove('fast'), durations[n] * .72);
-    strip.animate([
-      { transform: `translateY(${from}%)`, easing: 'cubic-bezier(.3,.05,.45,1)' },
-      { transform: `translateY(${over}%)`, offset: .86, easing: 'ease-out' },
-      { transform: 'translateY(0)' }
-    ], { duration: durations[n], fill: 'forwards' }).finished.then(() => {
+    const slow = setTimeout(() => strip.classList.remove('fast'), durations[n] * .72);
+    let stopped = false;
+    const timeout = setTimeout(stop, durations[n] + 150);
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(slow);
+      clearTimeout(timeout);
       own.forEach((_, r) => { const cell = cells[c + r * 3]; cell.classList.remove('hidden'); cell.classList.add('land'); });
       reel.remove();
-      onStop(c);
-      if (--left === 0) setTimeout(done, 260);
-    }, () => {});
+      try {
+        onStop(c);
+      } finally {
+        if (--left === 0) setTimeout(done, 260);
+      }
+    }
+    let animation;
+    try {
+      animation = strip.animate([
+        { transform: `translateY(${from}%)`, easing: 'cubic-bezier(.3,.05,.45,1)' },
+        { transform: `translateY(${over}%)`, offset: .86, easing: 'ease-out' },
+        { transform: 'translateY(0)' }
+      ], { duration: durations[n], fill: 'forwards' });
+    } catch {
+      stop();
+      return;
+    }
+    animation.finished?.then(stop, stop);
   });
 }

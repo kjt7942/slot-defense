@@ -3,7 +3,8 @@ import { levelMultiplier } from './growth.mjs';
 
 export const TICKS_PER_SECOND = 10;
 const alive = u => u.hp > 0;
-const cell = x => Math.max(0, Math.min(7, Math.floor(x / 100)));
+const LAST_COLUMN = 7;
+const cell = x => Math.max(0, Math.min(LAST_COLUMN, Math.floor(x / 100)));
 // 줄을 넘나들며 싸우면 y가 소수가 되므로 칸 판정은 가까운 줄로 한다.
 const row = u => Math.round(u.y);
 const at = (a, b) => row(a) === b.y && cell(a.x) === b.x;
@@ -36,8 +37,9 @@ export function buildUnit(u, bonuses = {}) {
 }
 
 // The result contains a complete event stream, including telegraphs before damage.
-export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false, bigBodies = false }) {
+export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false, bigBodies = false, rules = 0 }) {
   const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
+  const updatedTactics = rules >= 5;
   let spawn = 0, leaked = 0, tick = 0;
   // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
   const kindOf = u => prismSkills && u.fused ? u.kind : '';
@@ -73,17 +75,30 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     if (u.tr.includes('thorns') && Math.abs(e.x - u.x) <= 100) hitEnemy(e, e.atk * .4, 'thorns');
   }
   const bodyOf = e => !bigBodies ? 0 : e.leak >= 99 ? 120 : e.leak >= 2 ? 40 : 0;
+  const sidesteps = new WeakMap();
   // 같은 편끼리 겹치지 않게, 막히면 옆으로 돌아간다.
   function step(u, dx, dy, pace, allies) {
     const length = Math.hypot(dx, dy * LANE); if (!length) return;
     const k = Math.min(1, pace / length), mx = dx * k, my = dy * k, side = pace / LANE;
-    for (const [sx, sy] of [[mx, my], [mx, 0], [0, my || side], [0, my ? 0 : -side]]) {
+    const detour = updatedTactics && allies.length > 0;
+    const direction = detour ? sidesteps.get(u) || Math.sign(my || 1) : 0;
+    const choices = detour
+      ? [[mx, my], [mx, 0], [0, direction * side], [0, -direction * side]]
+      : [[mx, my], [mx, 0], [0, my || side], [0, my ? 0 : -side]];
+    for (const [sx, sy] of choices) {
       if (!sx && !sy) continue;
       const to = { x: allies.length ? Math.max(50, Math.min(750, u.x + sx)) : u.x + sx, y: Math.max(0, Math.min(2, u.y + sy)) };
+      if (detour && to.x === u.x && to.y === u.y) continue;
       if (allies.some(v => v !== u && alive(v) && gap(to, v) < SPACE && gap(to, v) < gap(u, v))) continue;
+      if (detour) {
+        // Keep circling the same way until forward movement opens up.
+        if (to.x !== u.x) sidesteps.delete(u);
+        else if (mx) sidesteps.set(u, Math.sign(sy));
+      }
       u.x = to.x; u.y = to.y; return;
     }
   }
+  const impact = ({ id, x, y }) => ({ id, x, y });
   function strike(u, target, others) {
     u.hits++; let atk = u.atk * (u.tr.includes('crit') && u.hits % 4 === 0 ? 2 : 1);
     if (terrain.some(t => t.type === 'lava' && at(u,t))) atk *= has('lavaAttack') ? 1.4 : 1.2;
@@ -161,19 +176,25 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       if (rows[0]) {
         e.y = rows[0].y;
         target = us.filter(u => alive(u) && row(u) === e.y).sort((a,b) => b.x-a.x)[0];
+        const targets = [impact(target)];
         attack(e, target);
         target.x = Math.max(50, target.x - 100);
-        emit('bossAttack', { enemy: e.id, kind: 'charge', target: target.id });
+        emit('bossAttack', { enemy: e.id, kind: 'charge', target: target.id, source: e.id, targets });
       }
     } else if (e.id === 'b2') {
       const rear = us.filter(alive).sort((a,b) => a.x-b.x || a.hp-b.hp);
       const minX = rear[0]?.x; target = rear.filter(u => u.x === minX).sort((a,b) => a.hp-b.hp)[0] || target;
-      attack(e,target,1.5); emit('bossAttack',{enemy:e.id,kind:'fireball',target:target.id});
-    } else { attack(e,target,e.id === 'j1' && e.hits % 3 === 0 ? 2 : 1); if (e.id === 'j1' && e.hits % 3 === 0) emit('bossAttack',{enemy:e.id,kind:'smash'}); }
+      attack(e, target, 1.5);
+      emit('bossAttack', { enemy: e.id, kind: 'fireball', target: target.id, source: e.id, targets: [impact(target)] });
+    } else {
+      const smash = e.id === 'j1' && e.hits % 3 === 0;
+      attack(e, target, smash ? 2 : 1);
+      if (smash) emit('bossAttack', { enemy: e.id, kind: 'smash', source: e.id, targets: [impact(target)] });
+    }
   }
   function rectangle() {
     let best = { x: 0, y: 0, count: -1 };
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) {
+    for (let y = 0; y < 2; y++) for (let x = 0; x < (updatedTactics ? LAST_COLUMN : 4); x++) {
       const count = us.filter(u => alive(u) && row(u) >= y && row(u) <= y + 1 && cell(u.x) >= x && cell(u.x) <= x + 1).length;
       if (count > best.count) best = { x, y, count };
     }
@@ -244,8 +265,10 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       if (e.ability === 'slow' && e.age % 18 === 0) for (const u of us.filter(u => alive(u) && Math.abs(u.y-e.y) <= 1 && Math.abs(u.x-e.x) <= 150)) u.cd += 2;
       if (e.pending && tick >= e.pending.at) {
         const p = e.pending; e.pending = null;
-        for (const u of us.filter(u => alive(u) && (p.kind === 'line' ? row(u) === p.y : row(u) >= p.y && row(u) <= p.y+1 && cell(u.x) >= p.x && cell(u.x) <= p.x+1))) attack(e, u, 1.25);
-        emit('bossAttack', { enemy: e.id, kind: p.kind });
+        const hit = us.filter(u => alive(u) && (p.kind === 'line' ? row(u) === p.y : row(u) >= p.y && row(u) <= p.y+1 && cell(u.x) >= p.x && cell(u.x) <= p.x+1));
+        for (const u of hit) attack(e, u, 1.25);
+        const area = p.kind === 'line' ? { kind: p.kind, y: p.y } : { kind: p.kind, x: p.x, y: p.y, width: 2, height: 2 };
+        emit('bossAttack', { enemy: e.id, kind: p.kind, source: e.id, targets: hit.map(impact), area });
       }
       if (roam) {
         actEnemy(e);

@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { strictEqual, ok } from 'node:assert';
+import { deepStrictEqual, strictEqual, ok } from 'node:assert';
 import { fight } from '../web/engine/battle.mjs';
 import { act, createGame } from '../web/engine/campaign.mjs';
 
@@ -35,7 +35,40 @@ for (const [id,kind] of [['j1','smash'],['b1','line'],['j2','charge'],['b2','fir
   const result=fight({units:[soldier(1,3,0),soldier(2,2,0),soldier(3,3,1)],enemies:[{id,y:0,hpScale:10,atkScale:.1}],maxTicks:1800});
   const hit=result.events.find(e=>e.type==='bossAttack' && e.enemy===id && e.kind===kind);
   ok(hit,`${id} 패턴 실행`);
-  if (['b1','x3m','x3k'].includes(id)) { const warning=result.events.find(e=>e.type==='telegraph' && e.enemy===id); strictEqual(warning.at-warning.tick,10); }
+  strictEqual(hit.source, id);
+  ok(hit.targets.length > 0);
+  const damage = event(result, 'damageUnit', id).filter(e => e.tick === hit.tick);
+  deepStrictEqual(hit.targets.map(u => u.id), damage.map(e => e.id));
+  const frame = result.events.find(e => e.type === 'frame' && e.tick === hit.tick);
+  for (const target of hit.targets) {
+    const unit = frame.units.find(u => u.id === target.id);
+    deepStrictEqual(target, { id: unit.id, x: unit.x + (kind === 'charge' ? 100 : 0), y: unit.y });
+  }
+  if (kind === 'line' || kind === 'area') {
+    const warning = result.events.find(e => e.type === 'telegraph' && e.enemy === id);
+    strictEqual(warning.at - warning.tick, 10);
+    const area = kind === 'line' ? { kind, y: warning.y } : { kind, x: warning.x, y: warning.y, width: 2, height: 2 };
+    deepStrictEqual(hit.area, area);
+  } else {
+    strictEqual(hit.area, undefined);
+  }
+});
+
+for (const id of ['x3m', 'x3k']) test(`규칙 5의 ${id}는 전장 오른쪽의 아군도 맞힌다`, () => {
+  const setup = {
+    units: [{ id: 1, cls: 'sh', x: 3, y: 1 }],
+    enemies: [{ id, y: 1, hpScale: .336, atkScale: 1.68 }],
+    roam: true, bigBodies: true, maxTicks: 200
+  };
+  const legacy = fight({ ...setup, rules: 4 });
+  const updated = fight({ ...setup, rules: 5 });
+  deepStrictEqual(event(legacy, 'bossAttack', id)[0].targets, []);
+  strictEqual(event(legacy, 'damageUnit', id).length, 0);
+  const hit = event(updated, 'bossAttack', id)[0];
+  strictEqual(hit.targets[0].id, 1);
+  ok(hit.targets[0].x >= 500);
+  ok(hit.area.x + hit.area.width > Math.floor(hit.targets[0].x / 100));
+  strictEqual(event(updated, 'damageUnit', id)[0].tick, hit.tick);
 });
 
 test('흡수 할인 퍽은 다음 스핀에만 적용된다', () => {

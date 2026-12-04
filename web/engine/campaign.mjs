@@ -10,7 +10,15 @@ const findCampaign = id => {
   if (!campaign) throw new Error('unknown campaign');
   return campaign;
 };
-const copy = x => structuredClone(x);
+// Campaign state and actions contain plain objects, arrays and primitive values.
+function copyPlain(value) {
+  if (Array.isArray(value)) return value.map(copyPlain);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, copyPlain(entry)]));
+}
+function copy(value) {
+  return typeof structuredClone === 'function' ? structuredClone(value) : copyPlain(value);
+}
 function random(s) {
   s.rng = (s.rng + 0x6d2b79f5) >>> 0;
   let t = s.rng;
@@ -298,7 +306,7 @@ function apply(s,a) {
     case 'battle': {
       resolveGrid(s);
       if (!placed(s).length) throw new Error('no deployed units');
-      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3, bigBodies:a.rules>=4,
+      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3, bigBodies:a.rules>=4, rules:a.rules,
         bonuses:{ atk:itemSum(s,'atk')+(hasCore(s,'banner')?12:0), hp:itemSum(s,'hp'),
           def:itemSum(s,'def'), spd:itemSum(s,'spd'), training:s.training }});
       s.lastBattle=result; s.attempts++;

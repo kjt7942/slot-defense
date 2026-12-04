@@ -121,3 +121,12 @@
 .dn.big{font-size:21px;color:#fff3c0}.dn.foe{color:#ff9999}
 @keyframes dn{0%{opacity:0;transform:translate(-50%,6px) scale(.6)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-34px) scale(1)}}
 @media(prefers-reduced-motion:reduce){.s3-fx{animation:none!important;opacity:.38}.s3-projectile,.dn{visibility:hidden}.field.s3-impact-shake{animation:none!important}}
+
+.dn.blocked{font-size:11px;color:#e1f7ff;background:#16374ed9;border:1px solid #9fe5ff;border-radius:8px;padding:1px 4px}
+.s3-projectile.boss-fireball{filter:drop-shadow(0 0 9px #ff8d32) drop-shadow(0 0 4px #fff0aa)}
+.s3-fx.boss-spark{filter:drop-shadow(0 0 9px #ff943b)}
+.boss-strike{position:absolute;z-index:5;pointer-events:none;border:2px solid #ffd698;animation:boss-impact var(--fx-time) ease-out both}
+.boss-strike.line{background:linear-gradient(180deg,transparent,#ff8349bb 46%,#fff0ae 51%,#ff8349bb 56%,transparent);border-radius:50%;transform-origin:right}
+.boss-strike.area{background:radial-gradient(ellipse,#fff3a7aa,#f34e22a8 48%,#93254899 74%);border-radius:18%;box-shadow:0 0 17px #ff6225,inset 0 0 17px #ffbf63}
+@keyframes boss-impact{0%{opacity:1;scale:1 .48}25%{opacity:.93;scale:1 1}100%{opacity:0;scale:1 1}}
+@media(prefers-reduced-motion:reduce){.boss-strike{animation:none;opacity:.55}}
