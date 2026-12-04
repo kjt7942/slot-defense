@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
-import './game/game.mjs';
+import { enterLast } from './game/game.mjs';
 import {
   APK_URL, MANIFEST_FILE, RELEASE_API, assetUrl, compareVersions,
   isVersion, latestWebRelease, updateDecision,
@@ -14,6 +14,24 @@ const countOutput = byId('count');
 const saveStatus = byId('save-status');
 const counterKey = 'slot-defense.counter';
 const failedKey = 'slot-defense.failed-bundles';
+
+// 실행 화면: 업데이트 확인이 끝나면 닫고 마지막 캠페인으로 들어간다.
+const boot = byId('boot');
+let booted = false;
+let downloading = false;
+function finishBoot() {
+  if (booted) return;
+  booted = true;
+  enterLast();
+  boot.hidden = true;
+}
+function bootMessage(text) {
+  byId('boot-status').textContent = text;
+}
+byId('boot-skip').addEventListener('click', finishBoot);
+setTimeout(() => { byId('boot-skip').hidden = false; }, 5000);
+// 확인이 오래 걸리면 기다리지 않는다. 내려받는 중일 때는 계속 보여 준다.
+setTimeout(() => { if (!downloading) finishBoot(); }, 8000);
 
 installApk.href = APK_URL;
 byId('web-version').textContent = WEB_VERSION;
@@ -71,6 +89,7 @@ async function findRelease() {
 async function start() {
   if (!Capacitor.isNativePlatform()) {
     status.textContent = '업데이트는 Android 앱에서 확인할 수 있습니다.';
+    finishBoot();
     return;
   }
 
@@ -128,6 +147,8 @@ async function start() {
           return;
         case 'download':
           phase = 'download';
+          downloading = true;
+          bootMessage('새 버전을 내려받는 중…');
           status.textContent = `웹 번들 ${release.version} 다운로드 및 검증 중…`;
           const bundle = await CapacitorUpdater.download({
             url: manifest.url,
@@ -150,14 +171,18 @@ async function start() {
       status.textContent = `${message[phase]} 현재 버전을 사용합니다.`;
     } finally {
       check.disabled = applying;
+      downloading = applying;
     }
+    return applying;
   }
 
   check.addEventListener('click', () => void checkForUpdate());
-  await checkForUpdate();
+  // 적용에 성공하면 앱이 새 번들로 다시 열리므로 실행 화면을 그대로 둔다.
+  if (!await checkForUpdate()) finishBoot();
 }
 
 start().catch(error => {
   console.warn('Updater initialization failed', error);
   status.textContent = '업데이트를 시작할 수 없습니다. 현재 버전을 사용합니다.';
+  finishBoot();
 });
