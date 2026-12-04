@@ -60,10 +60,9 @@
 .app .drawer-symbol{min-width:0;min-height:0;border:0;background:url('../img/ui/cell.webp') center/100% 100% no-repeat #ecd8ab;font-size:26px;font-weight:900;color:#7a4a28}
 .app .drawer-symbol img{max-width:76%;max-height:76%}
 .app .drawer-symbol.win{background:url('../img/ui/cell_win.webp') center/100% 100% no-repeat #ffe9a0;box-shadow:0 0 12px 2px #ffd24d;z-index:2}
-.cab-badge{position:absolute;top:15.5%;width:23%;height:7%;display:grid;place-items:center;font-size:10px;font-weight:900;color:#ffe6a8;text-shadow:0 2px 2px #000;white-space:nowrap}
+.cab-badge{position:absolute;top:17.6%;width:23%;height:7%;display:grid;place-items:center;font-size:10px;font-weight:900;color:#ffe6a8;text-shadow:0 2px 2px #000;white-space:nowrap}
 .cab-badge.left{left:13%}.cab-badge.right{left:64%}
 .app .cab-arrow{position:absolute;width:17%;min-height:0;padding:0;border:0;background:url('../img/ui3/arrow_down.webp') center/100% 100% no-repeat;z-index:3}
-.app .cab-arrow.up{top:22.8%;height:7%;rotate:180deg}
 .app .cab-arrow.down{top:82.8%;height:8.6%}
 .app .cab-arrow.c0{left:22%}.app .cab-arrow.c1{left:41.6%}.app .cab-arrow.c2{left:61.2%}
 .app .cab-lever{position:absolute;right:-1%;top:30%;width:13%;height:42%;min-height:0;padding:0;border:0;background:url('../img/ui3/lever.webp') center bottom/contain no-repeat;z-index:3}
@@ -136,3 +135,11 @@
 .app .tile .bubble.flip{left:auto;right:0}.app .tile .bubble.flip::after{left:auto;right:24px}
 .bubble b{display:block}
 .app .battle .tile[data-i]{pointer-events:auto}
+
+/* 적은 원본 시트가 이미 왼쪽을 본다(뒤집지 않는다) */
+.app .enemy .unit{transform:none}
+.app .actor-ally,.app .enemy{transition:left .1s linear}
+.app .actor-ally .unit.idle,.app .enemy .unit.idle{animation:idle 1.2s steps(1) infinite}
+.app .actor-ally .unit.attack,.app .enemy .unit.attack{animation:attack .42s steps(1) infinite}
+.app .actor-ally .unit.fallen{animation:none;background-position:100% 100%}
+.app .battlefoot{justify-content:flex-end}

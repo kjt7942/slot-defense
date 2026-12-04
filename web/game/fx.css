@@ -1,0 +1,123 @@
+/* 타격·투사체 이펙트: slotdef3 theme.css에서 가져옴. cqw는 .fxlayer 폭 기준 */
+.s3-fx,.s3-projectile{position:absolute;z-index:205;pointer-events:none;width:var(--fx-size);height:var(--fx-size);transform:translate(-50%,-50%);background-position:center;background-repeat:no-repeat}
+.s3-fx{background-size:contain;animation:s3-fx-pop var(--fx-time) ease-out both}
+.s3-fx.arcane,.s3-projectile.orb{--glow:#ba67ff;--hot:#f3daff}
+.s3-fx.fire,.s3-projectile.fireball{--glow:#ff6021;--hot:#fff0a4}
+.s3-fx.holy,.s3-fx.aura,.s3-fx.healing,.s3-projectile.light{--glow:#ffb23c;--hot:#fff6bb}
+.s3-fx.arcane:not(.cast-ring,.wave),.s3-fx.fire:not(.cast-ring,.wave),.s3-fx.holy:not(.cast-ring,.wave){
+  background:radial-gradient(circle,#fff 4%,var(--hot) 12%,var(--glow) 29%,transparent 67%);
+}
+.s3-fx.fire:not(.cast-ring,.wave){
+  height:calc(var(--fx-size) * 1.35);
+  background:radial-gradient(ellipse at 50% 58%,#fff4bb 6%,#ffb13d 20%,#f54518 39%,transparent 67%);
+}
+.s3-fx.arcane:not(.cast-ring,.wave)::before,.s3-fx.fire:not(.cast-ring,.wave)::before{
+  content:"";position:absolute;inset:0;opacity:.8;mix-blend-mode:screen;
+  background:url("../img/fx/magic_burst.webp") 66.67% center/400% 100% no-repeat;
+}
+.s3-fx.fire:not(.cast-ring,.wave)::before{background-image:url("../img/fx/fire_burst.webp")}
+.s3-fx.arcane:not(.cast-ring,.wave)::after,.s3-fx.fire:not(.cast-ring,.wave)::after,.s3-fx.holy:not(.cast-ring,.wave)::after{
+  content:"";position:absolute;inset:-12%;opacity:.87;
+  background:
+    radial-gradient(circle at 18% 36%,var(--hot) 0 1.7%,transparent 3%),
+    radial-gradient(circle at 71% 11%,var(--glow) 0 2.1%,transparent 4%),
+    radial-gradient(circle at 77% 73%,var(--hot) 0 1.4%,transparent 3%),
+    radial-gradient(circle at 39% 86%,var(--glow) 0 1.7%,transparent 3%),
+    radial-gradient(circle at 92% 40%,var(--hot) 0 1.9%,transparent 4%);
+}
+.s3-fx.wave,.s3-fx.aura,.s3-fx.cast-ring{
+  box-sizing:border-box;border:.55cqw solid var(--hot,#e2f1ff);border-radius:50%;
+  box-shadow:0 0 1.5cqw var(--glow,#8abdff),inset 0 0 1.5cqw var(--glow,#8abdff);
+  animation-name:s3-fx-ring;
+}
+.s3-fx.cast-ring{border-style:double;background:radial-gradient(circle,var(--hot) 1%,var(--glow) 18%,transparent 65%);animation-name:s3-fx-cast}
+.s3-fx.healing{
+  background:linear-gradient(var(--hot),var(--hot)) center/12% 52% no-repeat,linear-gradient(var(--hot),var(--hot)) center/52% 12% no-repeat,radial-gradient(circle,var(--glow),transparent 68%);
+}
+.s3-fx.sword{
+  border-radius:50%;border-bottom:1.2cqw solid #fff0b6;box-shadow:0 1.5cqw 1.3cqw -.55cqw #ffaa40;
+  --rotation:-.65rad;animation-name:s3-fx-cut;
+}
+.s3-fx.sword.critical::before,.s3-fx.sword.critical::after{
+  content:"";position:absolute;inset:47% -21%;
+  background:linear-gradient(90deg,transparent,#ffbf55 24%,#fff 50%,#ffbf55 76%,transparent);
+  transform:rotate(42deg);
+}
+.s3-fx.sword.critical::after{transform:rotate(-42deg)}
+.s3-fx.bow,.s3-fx.javelin,.s3-fx.foe-hit{
+  background:radial-gradient(circle at 50% 50%,#fff 0 9%,#ffdb9e 13%,transparent 24%),
+    radial-gradient(circle at 27% 22%,#ffebbb 0 4%,transparent 8%),
+    radial-gradient(circle at 35% 77%,#ffc581 0 4%,transparent 8%),
+    radial-gradient(circle at 73% 37%,#fff7ca 0 4%,transparent 8%);
+}
+.s3-fx.thrust,.s3-fx.piercing{
+  height:calc(var(--fx-size) * .26);width:calc(var(--fx-size) * 1.65);
+  background:linear-gradient(90deg,transparent,#a9d7ff 35%,#fff 55%,transparent);
+  clip-path:polygon(0 48%,77% 20%,100% 50%,77% 80%,0 52%);
+  animation-name:s3-fx-cut;
+}
+.s3-fx.shield{
+  border-radius:50%;border:.85cqw solid #caf9ff;box-shadow:0 0 1.5cqw #79b9ff,inset 0 0 2.8cqw #8cd5ffa6;
+  animation-name:s3-fx-ring;
+}
+.s3-fx.rush,.s3-fx.charge,.s3-fx.dust{
+  background:radial-gradient(ellipse,#ffe3b7 7%,#cba784a8 34%,transparent 71%);
+}
+.s3-fx.rush{height:calc(var(--fx-size) * .35);width:calc(var(--fx-size) * 1.7);animation-name:s3-fx-cut}
+.s3-fx.prism{
+  border-radius:50%;background:conic-gradient(#ff648a,#fff77b,#80ff89,#76eaff,#ac8aff,#ff648a);mask-image:radial-gradient(circle,#000 7%,#000a 30%,transparent 69%);
+}
+.s3-projectile{
+  z-index:206;
+  animation:s3-fx-travel var(--fx-time) linear both;
+  background-size:contain;
+}
+.s3-projectile.arrow{background-image:url("../img/fx/arrow.webp");filter:drop-shadow(0 0 .8cqw #ffd17e)}
+.s3-projectile.orb,.s3-projectile.fireball,.s3-projectile.light,.s3-projectile.rainbow{
+  border-radius:50%;background-image:radial-gradient(circle at 59% 50%,#fff 5%,var(--hot) 13%,var(--glow) 32%,transparent 67%);
+}
+.s3-projectile.fireball{background-image:url("../img/fx/fireball.webp"),radial-gradient(circle,#fff2b3,#ff5a27 38%,transparent 69%)}
+.s3-projectile.rainbow{--hot:#fff8ee;--glow:#ad7fff}
+.s3-projectile.spear{height:calc(var(--fx-size) * .25);width:calc(var(--fx-size) * 1.45);background:linear-gradient(90deg,#785033,#e9f2ff 80%,#fff);clip-path:polygon(0 37%,77% 37%,77% 0,100% 50%,77% 100%,77% 63%,0 63%)}
+.s3-projectile:not(.spear)::before{
+  content:"";position:absolute;left:-55%;top:37%;width:115%;height:26%;border-radius:50%;
+  background:linear-gradient(90deg,transparent,var(--glow,#ffdb80) 72%,var(--hot,#fff9d2));
+}
+.s3-projectile.rainbow::before{background:linear-gradient(90deg,transparent,#ff6389,#ffe767,#75efd8,#a183ff)}
+.s2-stage .s2-field .dn{z-index:207;animation-duration:var(--fx-time,.65s)}
+.s2-stage .s2-field .vig{z-index:208;animation-duration:var(--fx-time,.5s)}
+.field.s3-impact-shake{animation:s3-impact-shake 170ms ease-out}
+.s2-stage .s2-field.shake2{animation:shk2 .38s linear}
+@keyframes s3-fx-pop{
+  0%{opacity:.8;transform:translate(-50%,-50%) scale(.42)}
+  22%{opacity:.92;transform:translate(-50%,-50%) scale(.85)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.2)}
+}
+@keyframes s3-fx-ring{
+  from{opacity:.82;transform:translate(-50%,-50%) scale(.32)}
+  to{opacity:0;transform:translate(-50%,-50%) scale(1.1)}
+}
+@keyframes s3-fx-cast{
+  from{opacity:.78;transform:translate(-50%,-50%) scale(1)}
+  to{opacity:.2;transform:translate(-50%,-50%) scale(.35)}
+}
+@keyframes s3-fx-cut{
+  from{opacity:.9;transform:translate(-50%,-50%) rotate(calc(var(--fx-angle) + var(--rotation,0rad))) scale(.55)}
+  to{opacity:0;transform:translate(-50%,-50%) rotate(var(--fx-angle)) scale(1.25)}
+}
+@keyframes s3-fx-travel{
+  from{transform:translate(-50%,-50%) rotate(var(--fx-angle))}
+  to{transform:translate(-50%,-50%) translate(var(--fx-x),var(--fx-y)) rotate(var(--fx-angle))}
+}
+@keyframes s3-impact-shake{35%{transform:translateX(2px)}65%{transform:translateX(-2px)}}
+.s3-projectile.arrow.prism-ranger{filter:drop-shadow(0 0 1.3cqw #7ffde4) drop-shadow(0 0 .5cqw #fff)}
+.s3-fx.piercing.prism-ranger{background:linear-gradient(90deg,transparent,#65fbd3 48%,#fff 77%,transparent)}
+.s3-fx.prism-archmage,.s3-projectile.orb.prism-archmage{--hot:#effbff;--glow:#a379ff;filter:drop-shadow(0 0 1.6cqw #7187ff)}
+.s3-fx.healing.prism-saint,.s3-fx.cast-ring.prism-saint{--hot:#fffae4;--glow:#8bffb3;filter:drop-shadow(0 0 1cqw #f8d087)}
+.s3-fx.shield.prism-guardian{border-color:#d2f4ff;box-shadow:0 0 2cqw #4ce1ff,inset 0 0 1cqw #9096ff}
+.s3-fx.rush.prism-dragoon,.s3-fx.piercing.prism-dragoon{background:linear-gradient(90deg,transparent,#ff4fd8 50%,#ffdd92 75%,#fff 87%,transparent);filter:drop-shadow(0 0 .8cqw #f15f63)}
+.fxlayer{position:absolute;inset:0;container-type:size;z-index:6;pointer-events:none}
+.dn{position:absolute;z-index:210;font-size:15px;font-weight:900;color:#ffe18a;text-shadow:0 2px 3px #000,0 0 3px #000;white-space:nowrap;animation:dn var(--fx-time) ease-out both}
+.dn.big{font-size:21px;color:#fff3c0}.dn.foe{color:#ff9999}
+@keyframes dn{0%{opacity:0;transform:translate(-50%,6px) scale(.6)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-34px) scale(1)}}
+@media(prefers-reduced-motion:reduce){.s3-fx{animation:none!important;opacity:.38}.s3-projectile,.dn{visibility:hidden}.field.s3-impact-shake{animation:none!important}}
