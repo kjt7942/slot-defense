@@ -198,13 +198,21 @@ const traitText = (s,t) => t==='guard'?`방어력 +${s.tr.filter(x=>x==='guard')
 const traitList = s => `<ul class="traits">${[...[...new Set(s.tr)].map(t=>traitText(s,t)),...(longReach(s)?['긴 무기: 옆 줄 적도 공격']:[])].map(t=>`<li>${t}</li>`).join('')}</ul>`;
 // 카드의 '보유 스킬': 기본·계승·전직 특성을 이름과 짧은 효과로 보여 준다.
 const SKILLS={crit:['치명타','4번째 공격 ×2'],pierce:['관통','뒤의 적도 공격'],guard:['방어 강화',''],splash:['범위 공격','주변 적도 피해'],thorns:['가시','맞으면 반사'],swift:['신속','공속 +15%'],aura:['회복 오라','옆 줄까지 회복'],heal:['치유','다친 아군 치료']};
-const skillsOf=s=>[...[...new Set(s.tr)].map(t=>[SKILLS[t][0],t==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:t==='heal'&&s.fused&&s.kind==='saint'?'3.4칸 전체 회복':SKILLS[t][1]]),...(longReach(s)?[['긴 무기','옆 줄도 공격']]:[])];
-const skillBox=s=>`<div class="skills"><h4>보유 스킬</h4><ul>${skillsOf(s).map(([n,d])=>`<li><b>${n}</b><span>${d}</span></li>`).join('')||'<li><span>없음</span></li>'}</ul></div>`;
+// 프리즘 전용 스킬. covers: 전용 스킬에 이미 포함돼 따로 보여 주지 않는 기본 특성.
+const UNIQUE={ranger:{icon:'snipe',name:'관통 저격',desc:'먼 뒤의 적까지 꿰뚫음',covers:'pierce'},archmage:{icon:'arcane',name:'비전 폭발',desc:'방어 절반 무시 · 넓은 폭발',covers:'splash'},saint:{icon:'grace',name:'광역 치유',desc:'3.4칸 아군 전원 회복',covers:'heal'},dragoon:{icon:'charge',name:'돌격',desc:'달린 만큼 첫 타 강화 · 관통',covers:'pierce'},guardian:{icon:'bulwark',name:'철벽 전진',desc:'높은 방어 · 빠른 전진'}};
+function skillsOf(s){
+  const unique=s.fused?UNIQUE[s.kind]:null;
+  const list=[...new Set(s.tr)].filter(k=>k!==unique?.covers).map(k=>({icon:k,name:SKILLS[k][0],desc:k==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:SKILLS[k][1]}));
+  if(longReach(s))list.push({icon:'reach',name:'긴 무기',desc:'옆 줄 적도 공격'});
+  return unique?[{...unique,special:true},...list]:list;
+}
+const skillItems=s=>skillsOf(s).map(k=>`<li class="${k.special?'special':''}">${picture('skill/'+k.icon)}<div><b>${k.name}${k.special?'<i>전용</i>':''}</b><span>${k.desc}</span></div></li>`).join('')||'<li><div><span>보유 스킬 없음</span></div></li>';
+const skillBox=s=>`<div class="skills ${skillsOf(s).length>6?'many':''}"><h4>보유 스킬</h4><ul>${skillItems(s)}</ul></div>`;
 function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||panel||state.offer||state.coreOffer)return '';
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
-const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}${traitList(s)}<small>전직하기</small></button>`;}).join('')}</div>`:'';
+const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}<ul class="evo-skills">${skillItems(s)}</ul><small>전직하기</small></button>`;}).join('')}</div>`:'';
 const now=cardStat(u);
-return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}<br><em>보유 스킬 · ${skillsOf(now).map(v=>v[0]).join(' · ')||'없음'}</em></p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${skillBox(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p class="basis">훈련 포함 · 아이템·코어 제외</p><div class="card-actions">${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
+return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}<br><em>보유 스킬 ${skillsOf(now).map(k=>`${picture('skill/'+k.icon)}${k.name}`).join(' ')||'없음'}</em></p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${skillBox(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p class="basis">훈련 포함 · 아이템·코어 제외</p><div class="card-actions">${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
 function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(state.army.find(x=>x.id===u.id)||u)).join(' · ');const parts=[];if(p.recruited.length)parts.push(`${names(p.recruited)} 소환`);if(p.absorbed.length)parts.push(`${names(p.absorbed)} 자동 흡수`);if(!p.lines.length)parts.push('꽝');if(p.gold>0)parts.push(`골드 환급·보상 +${p.gold}`);if(p.gem>0)parts.push(`다이아 +${p.gem}`);return parts.join(' · ')||'보상이 처리되었습니다';}
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
 function pendingText(){
@@ -426,7 +434,7 @@ function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:6})){render();return;}
+  if(!action({type:'battle',rules:7})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};

@@ -107,10 +107,17 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     const behind = others.filter(e => Math.abs(e.y - target.y) < .5 && e.x > target.x).sort((a,b) => a.x - b.x);
     const around = reach => others.filter(e => gap(e, target) <= reach);
     hitEnemy(target, kind === 'archmage' ? atk + target.def / 2 : atk, String(u.id));
-    if (kind === 'archmage') for (const e of around(110)) hitEnemy(e, atk * .6, String(u.id));
+    if (kind === 'archmage') {
+      for (const e of around(110)) hitEnemy(e, atk * .6, String(u.id));
+      // rules 7: 물려받은 관통은 폭발 범위 밖의 뒤쪽 적 하나를 더 맞힌다.
+      const far = rules >= 7 && u.tr.includes('pierce') && behind.find(e => gap(e, target) > 110);
+      if (far) hitEnemy(far, atk * .6, String(u.id));
+    }
     else if (kind === 'ranger' || kind === 'dragoon') {
       const next = behind.find(e => e.x - target.x < (kind === 'ranger' ? 190 : 160));
       if (next) hitEnemy(next, atk * .6, String(u.id));
+      // rules 7: 물려받은 범위 공격도 전용 스킬과 함께 발동한다.
+      if (rules >= 7 && u.tr.includes('splash')) for (const e of around(100)) if (e !== next) hitEnemy(e, atk * .6, String(u.id));
     } else {
       if (u.tr.includes('pierce') && behind[0]) hitEnemy(behind[0], atk * .6, String(u.id));
       if (u.tr.includes('splash')) for (const e of around(100)) hitEnemy(e, atk * .6, String(u.id));

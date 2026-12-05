@@ -619,20 +619,39 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
   .app .unit-card:not(.wide) .traits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px;font-size:9px}
 }
 
-/* 병사 카드의 보유 스킬. 스킬이 많아도 아래 버튼은 잘리지 않는다. */
-.app .unit-card:not(.wide){width:300px;top:54px;max-height:calc(100% - 124px);gap:3px;padding:6px 8px}
-.app .unit-card:not(.wide) .card-head img{width:34px;height:34px}
+/* 병사 정보창: 크게 띄우고 보유 스킬을 아이콘으로 보여 준다. 왼쪽의 아군 칸은 가리지 않는다. */
+.app .unit-card:not(.wide){right:8px;top:8px;width:clamp(320px,47vw,410px);max-height:calc(100% - 80px);z-index:12;gap:4px;padding:7px 9px}
+.app .unit-card:not(.wide) .card-head img{width:46px;height:46px}
+.app .unit-card:not(.wide) .card-head div{font-size:12px}.app .unit-card:not(.wide) .card-head b{font-size:16px}
+.app .unit-card:not(.wide) .stats{grid-template-columns:repeat(3,1fr);padding:3px 6px;border-radius:7px;background:#0004}
 .app .unit-card:not(.wide)>.skills{flex:0 1 auto;min-height:0;overflow-y:auto}
-.skills h4{margin:0 0 2px;font-size:11px;color:#ffe0a0;border-bottom:1px solid #d99a3d66}
-.skills ul{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 4px;margin:0;padding:0;list-style:none}
-.skills li{display:flex;flex-direction:column;padding:2px 5px;border-radius:6px;background:#0005;font-size:9.5px;line-height:1.25;word-break:keep-all}
-.skills li b{font-size:11px;color:#ffd98a}
-.unit-card .now em{font-style:normal;color:#ffd98a}
-@media(max-height:350px){
-  .app .unit-card:not(.wide){top:46px;max-height:calc(100% - 108px);gap:1px;padding:4px 7px}
-  .app .unit-card:not(.wide) .basis{display:none}
-  .skills li{font-size:8.5px;padding:1px 3px}.skills li b{font-size:10px}.skills h4{display:none}
-}
 .app .unit-card:not(.wide) .basis{display:none}
-.app .unit-card:not(.wide){top:50px;max-height:calc(100% - 118px)}
-@media(max-height:350px){.app .unit-card:not(.wide){top:42px;max-height:calc(100% - 102px)}}
+.skills h4{margin:0 0 3px;font-size:11px;color:#ffe0a0;border-bottom:1px solid #d99a3d66}
+.skills ul{display:grid;grid-template-columns:1fr 1fr;gap:3px 4px;margin:0;padding:0;list-style:none}
+.skills li{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 4px;border:1px solid #d99a3d44;border-radius:8px;background:#0005;line-height:1.25;word-break:keep-all}
+.skills li img{flex:none;width:34px;height:34px}
+.skills li div{display:flex;flex-direction:column;min-width:0}
+.skills li b{font-size:11.5px;color:#ffd98a}
+.skills li span{font-size:9.5px;color:#f1e2d6}
+.skills li.special{border-color:#9fe8ff;background:#17435880}.skills li.special b{color:#bdf0ff}
+.skills li i{margin-left:4px;padding:0 3px;border-radius:4px;background:#1d6d8c;font-style:normal;font-size:8px;color:#fff}
+.unit-card .now em{font-style:normal;color:#ffd98a}
+.unit-card .now em img{width:15px;height:15px;vertical-align:-3px;margin:0 2px 0 4px}
+.unit-card .evo-skills{flex:1;width:100%;margin:0;padding:0;list-style:none;text-align:left}
+.unit-card .evo-skills li{display:flex;align-items:center;gap:4px;line-height:1.2}
+.app .unit-card .evo .btn .evo-skills img{width:18px;height:18px;flex:none}
+.evo-skills li div{display:flex;flex-wrap:wrap;gap:0 4px;min-width:0}
+.evo-skills b{font-size:10px;color:#ffd98a}.evo-skills span{font-size:9px}.evo-skills i{display:none}
+@media(max-height:350px){
+  .app .unit-card:not(.wide){top:4px;max-height:calc(100% - 66px);gap:2px;padding:4px 7px}
+  .app .unit-card:not(.wide) .card-head img{width:32px;height:32px}
+  .app .unit-card:not(.wide) .card-head b{font-size:13px}.app .unit-card:not(.wide) .card-head div{font-size:10px;line-height:1.25}
+  .app .unit-card:not(.wide)>p:not(.basis){display:none}
+  .skills h4{display:none}.skills ul{gap:2px}.skills li{padding:1px 3px}.skills li img{width:26px;height:26px}
+  .skills li b{font-size:10px}.skills li span{font-size:8.5px}
+  .app .unit-card .evo .btn .evo-skills img{width:14px;height:14px}.evo-skills span{display:none}
+}
+.skills.many ul{grid-template-columns:repeat(3,1fr)}
+.skills.many li{gap:3px;padding:2px 3px}.skills.many li img{width:24px;height:24px}
+.skills.many li b{font-size:10px}.skills.many li span{font-size:8.5px}
+@media(max-height:350px){.app .unit-card.wide .basis{display:none}.skills.many li img{width:20px;height:20px}}

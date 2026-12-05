@@ -19,3 +19,12 @@ test('prism movement and attack skills change the fight; old saves keep the old 
     assert.deepEqual(run([unit(kind)], undefined).events, before.events, kind);
   }
 });
+
+test('rules 7 adds inherited splash and pierce on top of prism skills; rules 6 replays as before', () => {
+  const crowd = Array.from({ length: 6 }, () => ({ id: 'e1', y: 0, hpScale: 8 }));
+  const go = (kind, tr, rules) => fight({ units: [unit(kind, { tr })], enemies: crowd, prismSkills: true, roam: true, bigBodies: true, rules, maxTicks: 600 });
+  for (const [kind, trait] of [['ranger', 'splash'], ['dragoon', 'splash'], ['archmage', 'pierce']]) {
+    assert.deepEqual(go(kind, [trait], 6).events, go(kind, [], 6).events, kind);
+    assert.notDeepEqual(go(kind, [trait], 7).events, go(kind, [], 7).events, kind);
+  }
+});
