@@ -756,3 +756,20 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 .app .dock .actions .menu{width:50px}
 .app .outcome:has(.loot){gap:4px;padding-top:6px;padding-bottom:6px;max-height:98%;overflow-y:auto}.app .outcome:has(.loot) .boss-reward{padding-top:2px;padding-bottom:2px;margin:2px 0}.app .outcome:has(.loot) .boss-reward img{max-height:28px}
 .app .game-dialog .gear-item,.app .game-dialog .gear-item span,.gear-item small{white-space:normal;word-break:keep-all}
+/* 병사 카드: 보유 스킬·장비 탭, 기본+추가 능력치 */
+.app .unit-card{width:236px;top:52px;max-height:calc(100% - 122px)}
+.app .unit-card.wide{width:340px}
+.app .unit-card .stats.split{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+.app .unit-card .evo .stats.split{grid-template-columns:1fr;column-gap:0}
+.unit-card i.plus,.unit-card i.minus{font-style:normal;color:#8fe388}.unit-card i.minus{color:#ff8a65}
+.unit-card .card-tabs{display:flex;gap:4px}
+.app .unit-card .card-tabs .btn{flex:1;min-height:28px}
+.card-gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:0;padding:0;list-style:none}
+.card-gear li{display:flex;align-items:center;gap:3px;min-width:0;padding:2px 3px;border:1px solid var(--grade,#6d5a66);border-radius:7px;background:#160912aa}
+.card-gear img,.card-gear li>i{flex:none;width:28px;height:28px;object-fit:contain}
+.card-gear div{display:flex;flex-direction:column;min-width:0;line-height:1.25;word-break:keep-all}
+.card-gear b{font-size:10px}.card-gear span{font-size:9px;color:#e2d3de}
+.card-gear .empty{opacity:.55}
+/* 닫기는 모든 창에서 오른쪽 위 × */
+.app .dialog-x{display:block;position:sticky;top:0;z-index:5;flex:none;align-self:flex-end;width:36px;height:36px;min-height:36px;margin:0 0 -36px auto;padding:0;border:2px solid #e9c77a;border-radius:10px;background:linear-gradient(#d6483f,#a31f2b 55%,#701120);color:#fff;font-size:22px;line-height:1}
+.app .unit-card .card-head .dialog-x{position:static;align-self:flex-start;margin:0 0 0 auto}

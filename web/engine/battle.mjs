@@ -16,7 +16,8 @@ const nearestOf = (from, list) => list.reduce((best, v) => !best || gap(from, v)
 const reaches = (from, to, range, ranged, body = 0) => ranged ? gap(from, to) <= range + body : Math.abs(from.y - to.y) <= MELEE_ROW + body / LANE && Math.abs(from.x - to.x) <= range + body;
 const damage = (atk, def) => Math.max(1, Math.round(atk - def));
 
-export function buildUnit(u, bonuses = {}) {
+// plain: 화면에서 기본 능력치를 따로 보여 줄 때, 특성(방어 강화·신속)의 수치 효과를 뺀다.
+export function buildUnit(u, bonuses = {}, plain = false) {
   const base = u.fused ? { ...PRISM_RECIPES[u.kind], ...u.fusionPower } : u.cls === 'pr' ? PRISM : CLASSES[u.cls];
   if (!base) throw new Error('unknown unit');
   const evo = u.evo ? EVO[u.cls]?.[u.evo] : null;
@@ -29,9 +30,9 @@ export function buildUnit(u, bonuses = {}) {
   return {
     ...u, x: u.x * 100 + 50, mhp, hp: mhp,
     atk: Math.round(base.atk * mul * (evo?.atk || 100) / 100 * (1 + ((bonuses.atk || 0) + gear.atk) / 100)),
-    def: base.def + (bonuses.def || 0) + gear.def + tr.filter(t => t === 'guard').length * 2,
+    def: base.def + (bonuses.def || 0) + gear.def + (plain ? 0 : tr.filter(t => t === 'guard').length * 2),
     spd: Math.max(2, Math.round(base.spd * (evo?.spd || 100) / 100 *
-      (1 - ((bonuses.spd || 0) + gear.spd) / 100) * (tr.includes('swift') ? .85 : 1))),
+      (1 - ((bonuses.spd || 0) + gear.spd) / 100) * (!plain && tr.includes('swift') ? .85 : 1))),
     rng: base.rng * (evo?.rng || 100) / 100 / 10 * (1 + gear.rng / 100),
     ranged: ['ranged', 'magic', 'support'].includes(base.role) || base.rng * (evo?.rng || 100) / 100 > 1500,
     boss: gear.boss, leech: gear.leech, regen: gear.regen,

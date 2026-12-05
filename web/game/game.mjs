@@ -12,7 +12,8 @@ import { attackFx, bossFx, burst, dmgNum, setFxSpeed } from './fx.mjs';
 import { sfx, playMusic, soundOn, setSound } from './audio.mjs';
 import { codexBody } from './codex.mjs';
 import { GEAR, GEAR_SLOTS, autoPlan, misfits } from '../engine/gear.mjs';
-import { bagBody, lootStrip, gearCodex } from './gear.mjs';
+import { itemSum } from '../engine/campaign.mjs';
+import { bagBody, lootStrip, gearCodex, gearDesc } from './gear.mjs';
 
 const app = document.querySelector('#app');
 const key = 'slot-defense.game.v3';
@@ -35,6 +36,7 @@ let stagePage = null;
 const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/key',lavaImmune:'item/hood',lavaAttack:'item/charm_fire',chain:'item/dice_pair',refund:'item/purse',absorbDiscount:'item/tome'};
 let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', fusionRecipe = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
 const bag = { unit: null, item: null };
+let cardTab = 'skill';
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
 const savedSpeed=()=>{try{const v=Number(localStorage.getItem('slot-defense.speed'));return v===2||v===4?v:1;}catch{return 1;}};
 let battleSpeed=savedSpeed();
@@ -198,6 +200,17 @@ const levelTag = u => `<em class="lv">Lv.${u.lv}${u.star?` ★${u.star}`:''}</em
 // 카드의 능력치는 전투 계산식 그대로(훈련·장비 포함, 상점 아이템·코어 보너스 제외).
 const cardStat = u => buildUnit({...u,x:0,y:0},{training:state.training});
 const statList = s => `<dl class="stats"><div><dt>체력</dt><dd>${s.mhp}</dd></div><div><dt>공격</dt><dd>${s.atk}</dd></div><div><dt>방어</dt><dd>${s.def}</dd></div><div><dt>공격 간격</dt><dd>${((s.spd+1)/10).toFixed(1)}초</dd></div><div><dt>사거리</dt><dd>${(s.rng/100).toFixed(1)}칸</dd></div></dl>`;
+// 병사 카드: 기본(레벨·별·전직·훈련) + 추가(보유 스킬·장비·상점 아이템·군기 코어). 합은 전투 수치와 같다.
+function splitStats(u){
+  const at={...u,x:0,y:0},training=state.training;
+  const base=buildUnit({...at,gear:undefined},{training},true);
+  const full=buildUnit(at,{training,atk:itemSum(state,'atk')+(state.cores?.includes('banner')?12:0),hp:itemSum(state,'hp'),def:itemSum(state,'def'),spd:itemSum(state,'spd')});
+  const row=(label,from,to,digits=0,unit='',lowerBetter=false)=>{
+    const a=from.toFixed(digits),diff=(Number(to.toFixed(digits))-Number(a)).toFixed(digits),n=Number(diff);
+    return `<div><dt>${label}</dt><dd>${a}${n?`<i class="${(n<0)===lowerBetter?'plus':'minus'}">${n>0?'+':''}${diff}</i>`:''}${unit}</dd></div>`;
+  };
+  return `<dl class="stats split">${row('체력',base.mhp,full.mhp)}${row('공격',base.atk,full.atk)}${row('방어',base.def,full.def)}${row('간격',(base.spd+1)/10,(full.spd+1)/10,1,'초',true)}${row('사거리',base.rng/100,full.rng/100,1,'칸')}</dl>`;
+}
 // 설명은 전투 판정과 같게: 파이크·프리즘 기사는 긴 무기라 옆 줄에 닿고, 성녀는 줄에 상관없이 회복한다.
 const longReach = s => s.fused ? (s.kind||'knight')==='knight' : s.cls==='pr' || (s.cls==='sp'&&s.evo==='a');
 const traitText = (s,t) => t==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:t==='heal'&&s.fused&&s.kind==='saint'?'앞뒤 3.4칸 안의 모든 아군을 회복':TRAITS[t];
@@ -217,12 +230,15 @@ function skillsOf(s){
   return evo?[{...evo,special:'전직'},...list]:list;
 }
 const skillItems=s=>skillsOf(s).map(k=>`<li class="${k.special?'special':''}">${picture('skill/'+k.icon)}<div><b>${k.name}${k.special?`<i>${k.special}</i>`:''}</b><span>${k.desc}</span></div></li>`).join('')||'<li><div><span>보유 스킬 없음</span></div></li>';
-const skillBox=s=>`<div class="skills ${skillsOf(s).length>6?'many':''}"><h4>보유 스킬</h4><ul>${skillItems(s)}</ul></div>`;
+const skillBox=s=>`<div class="skills ${skillsOf(s).length>6?'many':''}"><ul>${skillItems(s)}</ul></div>`;
 function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||panel||state.offer||state.coreOffer)return '';
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
-const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}<ul class="evo-skills">${skillItems(s)}</ul><small>전직하기</small></button>`;}).join('')}</div>`:'';
-const now=cardStat(u);
-return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}<br><em>보유 스킬 ${skillsOf(now).map(k=>`${picture('skill/'+k.icon)}${k.name}`).join(' ')||'없음'}</em></p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${skillBox(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p class="basis">훈련·장비 포함 · 아이템·코어 제외</p><div class="card-actions"><button class="btn" data-act="bag-unit">장비 ${Object.keys(u.gear||{}).length}/${Object.keys(GEAR_SLOTS).length}</button>${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
+const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${splitStats({...u,evo:v})}<ul class="evo-skills">${skillItems(s)}</ul><small>전직하기</small></button>`;}).join('')}</div>`:'';
+const now=cardStat(u),worn=Object.keys(u.gear||{}).length,total=Object.keys(GEAR_SLOTS).length;
+const tabs=`<nav class="card-tabs">${[['skill',evo?'전직':'보유 스킬'],['gear',`장비 ${worn}/${total}`]].map(([k,label])=>`<button class="btn ${cardTab===k?'primary':''}" data-card-tab="${k}" aria-pressed="${cardTab===k}">${label}</button>`).join('')}</nav>`;
+const gearList=`<ul class="card-gear">${Object.entries(GEAR_SLOTS).map(([slot,label])=>{const id=u.gear?.[slot];return id?`<li class="${GEAR[id].grade}">${picture('gear/'+id)}<div><b>${GEAR[id].name}</b><span>${gearDesc(id)}</span></div></li>`:`<li class="empty"><i></i><div><b>${label}</b><span>비어 있음</span></div></li>`;}).join('')}</ul><button class="btn" data-act="bag-unit">장비 바꾸기</button>`;
+const skills=evo?`<p class="now"><em>보유 스킬 ${skillsOf(now).map(k=>`${picture('skill/'+k.icon)}${k.name}`).join(' ')||'없음'}</em></p>${evo}`:`${skillBox(now)}<p>${hint}</p>`;
+return `<aside class="unit-card${evo&&cardTab==='skill'?' wide':''}"><div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div><button class="dialog-x" data-act="deselect" aria-label="닫기">×</button></div>${splitStats(u)}${tabs}${cardTab==='gear'?gearList:skills}<p class="basis">기본 <i class="plus">+추가</i> (스킬·장비·아이템·군기)</p><div class="card-actions">${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}</div></aside>`;}
 function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(state.army.find(x=>x.id===u.id)||u)).join(' · ');const parts=[];if(p.recruited.length)parts.push(`${names(p.recruited)} 소환`);if(p.absorbed.length)parts.push(`${names(p.absorbed)} 자동 흡수`);if(!p.lines.length)parts.push('꽝');if(p.gold>0)parts.push(`골드 환급·보상 +${p.gold}`);if(p.gem>0)parts.push(`다이아 +${p.gem}`);return parts.join(' · ')||'보상이 처리되었습니다';}
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
 function pendingText(){
@@ -265,7 +281,7 @@ function campaignPanel() {
   return `<div class="title-screen"><header class="title-head">${picture('ui/sym_wild','title-gem')}<h1>슬롯 디펜스</h1>${picture('ui/sym_wild','title-gem')}</header><div class="stage-row">${turn(page-1,'이전 전장','‹')}<div class="stages">${cards}</div>${turn(page+1,'다음 전장','›')}</div>${recovery}<footer class="title-foot"><p>${loadIssue?'':'전장마다 진행이 저장되고, 병사·성장·아이템은 함께 씁니다'}</p>${state||loadIssue?'<button class="btn" data-act="new-game">새 게임</button>':''}<button class="btn" data-act="settings">⚙ 설정</button></footer></div>`;
 }
 function dialog(title,contents,close=true){
-  return `<div class="shade"><div class="game-dialog" role="dialog" aria-label="${title}"><h2>${title}</h2>${contents}${close?'<div class="close-row"><button class="btn" data-act="close-panel">닫기</button></div>':''}</div></div>`;
+  return `<div class="shade"><div class="game-dialog" role="dialog" aria-label="${title}">${close?'<button class="dialog-x" data-act="close-panel" aria-label="닫기">×</button>':''}<h2>${title}</h2>${contents}</div></div>`;
 }
 // 프리즘 합성: 재료 선택 → 종류 선택 → 결과 미리보기 → 확정. 되돌릴 수 없으므로 확정 단계를 둔다.
 // 프리즘별로 지금 만들 수 있는지와 그 이유.
@@ -307,7 +323,7 @@ function fusionPanel() {
       const inherited=[...new Set(result.tr)];
       const omitted=[...new Set(chosen.flatMap(u=>[CLASSES[u.cls].trait,...(u.tr||[]),...EVO[u.cls][u.evo].tr]))].filter(t=>!inherited.includes(t)&&t!==PRISM_RECIPES[fuseKind].trait);
       const placement=result.x===null?'대기석':`${result.y+1}행 ${result.x+1}열`;
-      return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명과 전직 고유 스킬이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`,false);
+      return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명과 전직 고유 스킬이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`);
     }
   }
   const pageSize=6, order=[...candidates].sort((a,b)=>Number(fusion.includes(b.id))-Number(fusion.includes(a.id))||CLS.indexOf(a.cls)-CLS.indexOf(b.cls));
@@ -327,7 +343,7 @@ function fusionPanel() {
   }).join('');
   const ready=chosen.length===3&&kinds.includes(fusionRecipe);
   const guide=full?'합성 프리즘은 3명까지 보유할 수 있어요.':!candidates.length?'전직 Lv.8 병사를 키워 합성 재료를 모으세요.':!fusionRecipe?'지금 만들 수 있는 프리즘이 없어요. ✗ 표시된 병종을 전직 Lv.8로 키우세요.':ready?'재료를 골라 뒀어요. 카드를 눌러 바꿀 수 있어요.':'필수 병종을 포함해 서로 다른 병종 3명을 고르세요.';
-  return dialog('프리즘 합성',`<div class="fusion-content"><div class="choices recipes" aria-label="프리즘 조합표">${recipes}</div><p>${guide}</p><div class="choices materials" aria-label="합성 재료">${picks}${pages>1?`<button class="btn" data-act="fuse-page" aria-label="다음 재료 페이지">${fusionPage+1}/${pages} ›</button>`:''}</div></div><div class="close-row"><button class="btn" data-act="close-panel">닫기</button><button class="btn primary" data-fuse-kind="${fusionRecipe}" ${ready?'':'disabled'}>합성 미리보기 ${chosen.length}/3</button></div>`,false);
+  return dialog('프리즘 합성',`<div class="fusion-content"><div class="choices recipes" aria-label="프리즘 조합표">${recipes}</div><p>${guide}</p><div class="choices materials" aria-label="합성 재료">${picks}${pages>1?`<button class="btn" data-act="fuse-page" aria-label="다음 재료 페이지">${fusionPage+1}/${pages} ›</button>`:''}</div></div><div class="close-row"><button class="btn primary" data-fuse-kind="${fusionRecipe}" ${ready?'':'disabled'}>합성 미리보기 ${chosen.length}/3</button></div>`);
 }
 const feedback = () => notice ? `<p class="panel-feedback" role="status">${notice}</p>` : '';
 const perkCards = () => state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('');
@@ -338,13 +354,13 @@ const rerollButton = () => `<button class="btn" data-act="reroll" ${state.gem<1?
 const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','price-icon')} ${state.gold} · ${picture('ui/ic_gem','price-icon')} ${state.gem}</p>`;
 function panels() {
   if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160)),page=>gearCodex(state,page,picture)));
-  if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,unitName)}${feedback()}</div>`,false);
+  if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,unitName)}${feedback()}</div>`);
   if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
   if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">${state.wave>10?'승리 보상입니다. 고른 코어는 다음에 들어가는 전장에서 쓰입니다.':'승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.'}</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
   if(panel==='shop')return dialog('상점',`${balance()}<div class="choices cards shop-cards">${state.shop.map((id,i)=>{
     const status=itemStatus(id,i), item=ITEMS[id];
     return `<button class="btn" data-buy="${i}" ${status.blocked?'disabled':''}>${picture('item/'+id,'card-art')}<b>${item.name}</b><small>${item.d}<br>${status.blocked||`${picture('ui/ic_gold','price-icon')} ${item.g} · ${picture('ui/ic_gem','price-icon')} ${item.m}`}${status.count!==null?`<br>보유 ${status.count}/${ITEM_LIMIT}`:''}</small></button>`;
-  }).join('')}</div>${feedback()}<div class="close-row"><button class="btn" data-act="refresh">새로고침 · ${picture('ui/ic_gold','price-icon')} ${shopRefreshCost(state)}</button><button class="btn" data-act="close-panel">닫기</button></div>`,false);
+  }).join('')}</div>${feedback()}<div class="close-row"><button class="btn" data-act="refresh">새로고침 · ${picture('ui/ic_gold','price-icon')} ${shopRefreshCost(state)}</button></div>`);
   if(panel==='train')return dialog('병종 훈련',`${balance()}<p class="train-note">체력·공격력이 레벨당 4% 증가합니다. 합성 프리즘은 재료 세 병종의 훈련 평균을 적용합니다.</p><div class="choices cards train">${CLS.map(cls=>{
     const level=state.training[cls], maxed=level>=TRAIN_LIMIT, count=state.army.filter(u=>u.cls===cls).length;
     const fused=state.army.filter(u=>u.fused?.includes(cls)).length;
@@ -682,6 +698,7 @@ app.addEventListener('click',e=>{
     render();
     return;
   }
+  if(d.cardTab){cardTab=d.cardTab;render();return;}
   if(d.unit){selected=Number(d.unit);render();return;}
   if(d.i!==undefined&&!drawer&&!panel){
     const i=Number(d.i), x=i%8,y=Math.floor(i/8);

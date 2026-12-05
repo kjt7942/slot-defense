@@ -48,7 +48,7 @@ export function bagBody(state, view, art, unitName) {
   }
   const who = u ? `<b>${unitName(u)}</b> Lv.${u.lv} 착용 중` : '보유 장비';
   const auto = autoPlan(state).length;
-  return `<div class="bag-main"><div class="bag-list">${list}</div><aside class="bag-detail">${detail}</aside></div><div class="close-row"><span>${who}</span><button class="btn primary" data-act="auto-equip" ${auto ? '' : 'disabled'}>자동 장착${auto ? ` ${auto}` : ''}</button><button class="btn" data-act="close-panel">닫기</button></div>`;
+  return `<div class="bag-main"><div class="bag-list">${list}</div><aside class="bag-detail">${detail}</aside></div><div class="close-row"><span>${who}</span><button class="btn primary" data-act="auto-equip" ${auto ? '' : 'disabled'}>자동 장착${auto ? ` ${auto}` : ''}</button></div>`;
 }
 
 export function lootStrip(loot, art) {
