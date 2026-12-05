@@ -2,7 +2,7 @@ import { ENEMIES, CLS, LINES } from './data.mjs';
 import { evaluateGrid, nudge, blast, WILD } from './slots.mjs';
 import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
 import { fight } from './battle.mjs';
-import { CAMPAIGNS, COMMON_PERKS, GEAR_PRESSURE } from './campaigns.mjs';
+import { CAMPAIGNS, COMMON_PERKS, GEAR_PRESSURE, VETERAN_PRESSURE } from './campaigns.mjs';
 import { CORES, CORE_IDS, ITEMS, ITEM_IDS } from './economy.mjs';
 import { GEAR, GEAR_IDS, BAG_LIMIT, gearCount, gearFree, fits } from './gear.mjs';
 
@@ -224,7 +224,7 @@ function laterWave(s, c) {
 }
 function waveEnemies(s,c,rules = 0) {
   const list = baseWave(s, c, rules);
-  const f = rules >= 12 ? GEAR_PRESSURE[c.id] : 1;
+  const f = (rules >= 12 ? GEAR_PRESSURE[c.id] : 1) * (rules >= 13 ? VETERAN_PRESSURE[c.id] : 1);
   return f === 1 ? list : list.map(e => ({ ...e, hpScale: e.hpScale * f, atkScale: e.atkScale * f ** .8 }));
 }
 function baseWave(s,c,rules) {

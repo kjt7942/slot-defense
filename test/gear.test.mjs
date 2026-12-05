@@ -85,3 +85,12 @@ test('rules 12: 장비 전력만큼 뒤 전장의 적이 강해지고 가을 숲
   assert.equal(firstHp('forest', 12), firstHp('forest', 11));
   assert.ok(Math.abs(firstHp('void', 12) / firstHp('void', 11) - 1.7) < .02);
 });
+
+test('rules 13: 뒤 전장일수록 더 강해지고 가을 숲은 그대로다', () => {
+  const firstHp = (campaign, rules) => {
+    const s = act(createGame(7), { type: 'start', campaign });
+    return act(s, { type: 'battle', rules }).lastBattle.events.find(e => e.type === 'frame').enemies[0].mhp;
+  };
+  assert.equal(firstHp('forest', 13), firstHp('forest', 12));
+  assert.ok(Math.abs(firstHp('void', 13) / firstHp('void', 12) - 3) < .02);
+});

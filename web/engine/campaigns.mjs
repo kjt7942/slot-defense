@@ -22,4 +22,8 @@ export const CAMPAIGNS = [
 // 전력 증가(던전 1.2배 ~ 공허 2배)의 약 75%다. 가을 숲은 장비가 거의 없어 그대로 둔다.
 export const GEAR_PRESSURE = { forest:1, dungeon:1.15, volcano:1.3, frost:1.4, desert:1.45,
   swamp:1.5, storm:1.55, crystal:1.6, abyss:1.65, void:1.7 };
+// rules 13: 훈련·상점 아이템·별까지 키운 부대가 쉽게 깨서 GEAR_PRESSURE 위에 한 번 더 올린다.
+// 공허의 옥좌 10웨이브는 훈련 25·아이템 3중첩 정도의 시험 부대가 겨우 이기는 세기다.
+export const VETERAN_PRESSURE = { forest:1, dungeon:1.2, volcano:1.4, frost:1.8, desert:2,
+  swamp:2.1, storm:2.3, crystal:2.4, abyss:2.7, void:3 };
 export const COMMON_PERKS = ['chain','refund','absorbDiscount'];
