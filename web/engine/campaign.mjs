@@ -390,6 +390,13 @@ function apply(s,a) {
       s.shopRefreshes = 0;
       rollShop(s);
       if (finished === 5 || finished === 10) offerCores(s);
+      // rules 9: 보스를 잡으면 전투 골드를 두 몫 더 주고, 다이아와 넛지를 얹는다. 다시 도전은 절반.
+      if (a.rules >= 9 && (finished === 5 || finished === 10)) {
+        const last = finished === 10;
+        const bonus = { gold: Math.floor(modifiedReward * factor * (last ? 4 : 2)), gem: Math.floor((last ? 12 : 5) * factor), nudge: last ? 0 : 2 };
+        s.gold += bonus.gold; s.gem += bonus.gem; s.nudges += bonus.nudge;
+        result.bossReward = bonus;
+      }
       if(finished===10) s.cleared[c.id]=true;
       break;
     }

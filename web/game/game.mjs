@@ -326,7 +326,9 @@ function fusionPanel() {
 }
 const feedback = () => notice ? `<p class="panel-feedback" role="status">${notice}</p>` : '';
 const perkCards = () => state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('');
-const coreCards = () => state.coreOffer.map(p=>`<button class="btn" data-core="${p}">${picture('core/'+p,'card-art')}<b>${CORES[p].name}</b><small>${CORES[p].d}</small></button>`).join('');
+// 이 코어는 와일드(조커)를 늘리므로 조커 그림을 쓴다.
+const coreArt = id => id==='clover'?'ui/sym_wild':'core/'+id;
+const coreCards = () => state.coreOffer.map(p=>`<button class="btn" data-core="${p}">${picture(coreArt(p),'card-art')}<b>${CORES[p].name}</b><small>${CORES[p].d}</small></button>`).join('');
 const rerollButton = () => `<button class="btn" data-act="reroll" ${state.gem<1?'disabled':''}>다시 뽑기 · ${picture('ui/ic_gem','price-icon')} 1</button>`;
 const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','price-icon')} ${state.gold} · ${picture('ui/ic_gem','price-icon')} ${state.gem}</p>`;
 function panels() {
@@ -452,7 +454,7 @@ function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:8})){render();return;}
+  if(!action({type:'battle',rules:9})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};
@@ -492,12 +494,14 @@ function showResult(){
   const choice=state.offer||state.coreOffer;
   const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
   const status=reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${autoPlay&&choice?'자동 진행 일시 정지 · ':''}${reason}</p>`:'';
-  const rewards=result.collapsed?'':`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem}</p>`;
+  const rewards=result.collapsed?'':`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold-(result.bossReward?.gold||0)} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem-(result.bossReward?.gem||0)}</p>`;
   const harm=result.castleDamage??Math.min(sim.before.castle,result.leaked);
   const damage=result.win?'':`<p class="outcome-rewards">${result.collapsed?'성이 무너졌습니다 · 1웨이브부터 다시 시작합니다 (병사·훈련·아이템 유지)':`누수 ${result.leaked} · 성 피해 ${harm} · 성 체력 ${sim.before.castle} → ${sim.castle}`}</p>`;
   const options=choice?`<div class="choices cards outcome-perks">${state.offer?perkCards():coreCards()}</div>`:'';
+  const bonus=result.bossReward;
+  const chest=bonus?`<div class="boss-reward">${picture('ending/trophy')}<b>보스 격파 보상</b><span>${picture('ui/ic_gold','price-icon')}+${bonus.gold}</span><span>${picture('ui/ic_gem','price-icon')}+${bonus.gem}</span>${bonus.nudge?`<span>넛지 +${bonus.nudge}</span>`:''}</div>`:'';
   app.querySelector('.shade')?.remove();
-  app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${damage}${status}${options}${feedback()}<div class="outcome-actions">${state.wave>10?'':autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
+  app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${chest}${damage}${status}${options}${feedback()}<div class="outcome-actions">${state.wave>10?'':autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
   scheduleAuto();
 }
 function scheduleAuto(){

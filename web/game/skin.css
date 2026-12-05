@@ -710,3 +710,10 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 .app .stage-turn{align-self:center;flex:none;min-width:34px;padding:18px 0;font-size:24px}
 .app .stage-turn:disabled{visibility:hidden}
 @media(max-width:720px){.app .stage-info b{font-size:16px;white-space:nowrap;letter-spacing:-.02em}}
+.app .outcome .boss-reward{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 6px;padding:5px 12px;border:2px solid #ffd75e;border-radius:12px;background:linear-gradient(#8a5a10,#4a2a06);box-shadow:0 0 14px #ffc83a88;font-weight:900;font-size:18px;color:#fff3c4;animation:rewardPop .5s cubic-bezier(.2,1.6,.4,1) both}
+.app .boss-reward>img{width:40px;height:40px}
+.app .boss-reward>b{font-size:13px;color:#ffe49a}
+.app .boss-reward span{display:inline-flex;align-items:center;gap:3px}
+@keyframes rewardPop{from{transform:scale(.6);opacity:0}}
+@media(prefers-reduced-motion:reduce){.app .outcome .boss-reward{animation:none}}
+@media(max-height:350px){.app .outcome .boss-reward{font-size:14px;padding:1px 10px;margin-bottom:3px}.app .boss-reward>img{width:26px;height:26px}}
