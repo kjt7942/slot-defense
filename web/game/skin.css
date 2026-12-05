@@ -67,8 +67,16 @@
 .app .cab-arrow::after{content:'';position:absolute;left:0;right:0;top:-9px;bottom:-12px}
 .app .cab-arrow.down{top:84.1%;height:8%}
 .app .cab-arrow.c0{left:17.6%}.app .cab-arrow.c1{left:40.4%}.app .cab-arrow.c2{left:63%}
-.app .cab-lever{position:absolute;right:-1%;top:30%;width:13%;height:42%;min-height:0;padding:0;border:0;background:url('../img/ui3/lever.webp') center bottom/contain no-repeat;z-index:3}
-.app .cab-lever:active{transform:none;background-image:url('../img/ui3/lever_pulled.webp')}
+.app .cab-lever{position:absolute;right:-1%;top:30%;width:13%;height:42%;min-height:0;padding:0;border:0;background:url('../img/ui3/lever_base.webp') center bottom/contain no-repeat;z-index:3}
+.app .cab-lever:active{transform:none}
+/* 레버: 받침(130x440)은 고정하고, 구슬이 커지며 받침 앞으로 내려와 플레이어 쪽으로 당겨지게 보인다. */
+.app .lv-rod,.app .lv-knob{position:absolute;left:50%;pointer-events:none;background:center/100% 100% no-repeat}
+.app .lv-rod{bottom:32.05%;width:13%;height:48.86%;margin-left:-6.5%;background-image:url('../img/ui3/lever_rod.webp');transform-origin:50% 100%}
+.app .lv-knob{bottom:80%;width:50%;aspect-ratio:1;translate:-50% 0;background-image:url('../img/ui3/lever_knob.webp');scale:1 1.12;filter:drop-shadow(0 2px 2px #0006)}
+.app .cab-lever.pulled .lv-rod{animation:lv-rod .9s both}
+.app .cab-lever.pulled .lv-knob{animation:lv-knob .9s both}
+@keyframes lv-rod{0%{transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.6)}32%,48%{transform:scale(1.35,-.2);animation-timing-function:cubic-bezier(.3,.6,.4,1)}85%{transform:scale(.98,1.03)}100%{transform:none}}
+@keyframes lv-knob{0%{bottom:80%;width:50%;scale:1 1.12;animation-timing-function:cubic-bezier(.5,0,.8,.6)}32%,48%{bottom:7%;width:92%;scale:1 1;filter:drop-shadow(0 10px 6px #000a);animation-timing-function:cubic-bezier(.3,.6,.4,1)}85%{bottom:81.5%;width:49%;scale:1 1.12}100%{bottom:80%;width:50%;scale:1 1.12}}
 .app .drawer-result{position:absolute;left:8%;right:8%;bottom:0;height:7%;margin:0;display:flex;align-items:center;justify-content:center;visibility:visible;overflow:hidden;white-space:nowrap;font-size:10px;line-height:1;background:#160912e6;border-radius:8px;z-index:4;pointer-events:none}
 .drawer-rail{display:flex;flex-direction:column;gap:6px;width:56px;padding:4px 0}
 .app .drawer-close{width:56px;height:46px;font-size:22px;background:url('../img/ui3/btn_red.webp') center/100% 100% no-repeat;border:0}
@@ -186,7 +194,6 @@
 .app .strip span img{transition:filter .3s ease-out,transform .3s ease-out}
 .app .strip.fast span img{filter:blur(1.5px);transform:scaleY(1.18)}
 .app .drawer-symbol.land{animation:reelLand .32s ease-out}
-.app .cab-lever.pulled{background-image:url('../img/ui3/lever_pulled.webp')}
 .app .drawer-symbol.win{animation:winPulse .6s ease-in-out infinite alternate}
 .cab-win{position:absolute;left:25%;right:25%;top:21%;z-index:5;text-align:center;font-size:clamp(16px,5.8vh,22px);line-height:1;color:#fff3b0;text-shadow:0 0 8px #ff9d00,0 2px 0 #7a2b00,0 0 2px #000;animation:winIn .45s cubic-bezier(.2,2,.4,1) both;pointer-events:none}
 .cab.won::after{content:'';position:absolute;inset:18% 10% 8%;border-radius:20px;pointer-events:none;box-shadow:0 0 30px 8px #ffd24d;animation:winGlow .5s ease-in-out 4 alternate both}
