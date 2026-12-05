@@ -355,8 +355,8 @@ const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','p
 function panels() {
   if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160)),page=>gearCodex(state,page,picture)));
   if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,unitName)}${feedback()}</div>`);
-  if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
-  if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">${state.wave>10?'승리 보상입니다. 고른 코어는 다음에 들어가는 전장에서 쓰입니다.':'승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.'}</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
+  if(state.offer)return dialog('퍽 선택',`${prepPicks()?countNote(PICK_NOTE):''}<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
+  if(state.coreOffer)return dialog('코어 선택',`${prepPicks()?countNote(PICK_NOTE):''}<p class="reward-note">${state.wave>10?'승리 보상입니다. 고른 코어는 다음에 들어가는 전장에서 쓰입니다.':'승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.'}</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
   if(panel==='shop')return dialog('상점',`${balance()}<div class="choices cards shop-cards">${state.shop.map((id,i)=>{
     const status=itemStatus(id,i), item=ITEMS[id];
     return `<button class="btn" data-buy="${i}" ${status.blocked?'disabled':''}>${picture('item/'+id,'card-art')}<b>${item.name}</b><small>${item.d}<br>${status.blocked||`${picture('ui/ic_gold','price-icon')} ${item.g} · ${picture('ui/ic_gem','price-icon')} ${item.m}`}${status.count!==null?`<br>보유 ${status.count}/${ITEM_LIMIT}`:''}</small></button>`;
@@ -438,6 +438,7 @@ function render() {
     if(scrolled)app.querySelector('.bag-list')?.scrollTo(0,scrolled);
   }
   updateSaveStatus();
+  if(!result){clearTimeout(autoTimer);if(view==='prep')scheduleAuto();}
 }
 // 캐릭터 요소는 id별로 재사용한다. 매 프레임 새로 만들면 모션이 첫 컷에서 다시 시작해 멈춰 보인다.
 const at=o=>({x:o.x/800*100,y:(o.y+.62)/3*100});
@@ -517,9 +518,9 @@ function showResult(){
   const result=sim.result, canGo=canContinue();
   if(result.win&&state.wave>10&&!sim.endingDone){clearTimeout(autoTimer);showEnding();return;}
   const choice=state.offer||state.coreOffer;
-  const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
-  const counting=autoPicks();
-  const status=counting?`<p class="outcome-status go countdown" role="status"><b data-count>3</b> 고르지 않으면 아무거나 선택하고 넘어갑니다</p>`:reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${reason}</p>`:'';
+  const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'';
+  const counting=autoPicks()||autoOn()&&canGo;
+  const status=counting?countNote(choice?PICK_NOTE:'다음 웨이브를 시작합니다'):reason?`<p class="outcome-status stop" role="status">${reason}</p>`:'';
   const rewards=result.collapsed?'':`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold-(result.bossReward?.gold||0)} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem-(result.bossReward?.gem||0)}</p>`;
   const harm=result.castleDamage??Math.min(sim.before.castle,result.leaked);
   const damage=result.win?'':`<p class="outcome-rewards">${result.collapsed?'성이 무너졌습니다 · 1웨이브부터 다시 시작합니다 (병사·훈련·아이템 유지)':`누수 ${result.leaked} · 성 피해 ${harm} · 성 체력 ${sim.before.castle} → ${sim.castle}`}</p>`;
@@ -531,24 +532,30 @@ function showResult(){
   scheduleAuto();
 }
 const autoOn=()=>view==='result'&&autoPlay&&sim?.result.win&&state.wave<=10&&!saveFailed;
-// 자동 진행 중 퍽·코어 선택: 3초를 세고, 그동안 고르지 않으면 아무거나 고른다.
+// 자동 진행: 3초를 센 뒤 넘어간다. 퍽·코어를 그동안 고르지 않으면 아무거나 고른다.
 const autoPicks=()=>autoOn()&&!!(state.offer||state.coreOffer);
+// 선택을 남긴 채 정비 화면에 있을 때(다시 열기·정비하기)도 센다. 고르기만 하고 전투는 시작하지 않는다.
+const prepPicks=()=>view==='prep'&&autoPlay&&!!(state.offer||state.coreOffer)&&state.wave<=10&&!saveFailed;
+const countNote=text=>`<p class="outcome-status go countdown" role="status"><b data-count>3</b> ${text}</p>`;
+const PICK_NOTE='고르지 않으면 아무거나 선택하고 넘어갑니다';
 function countdown(left){
   const label=app.querySelector('[data-count]');
   if(label)label.textContent=left;
   autoTimer=setTimeout(()=>{
-    if(!autoPicks())return;
+    if(!document.querySelector('#settings').hidden||!(autoOn()||prepPicks()))return;
     if(left>1){countdown(left-1);return;}
-    const options=state.offer||state.coreOffer,pick=options[Math.floor(Math.random()*options.length)];
-    if(action(state.offer?{type:'perk',perk:pick}:{type:'core',core:pick,rules:6})&&!saveFailed)nextWave();
+    const options=state.offer||state.coreOffer,inResult=view==='result';
+    if(options){
+      const pick=options[Math.floor(Math.random()*options.length)];
+      if(!action(state.offer?{type:'perk',perk:pick}:{type:'core',core:pick,rules:6})||saveFailed){render();return;}
+    }
+    if(inResult)nextWave();
     else render();
   },1000);
 }
 function scheduleAuto(){
   clearTimeout(autoTimer);
-  if(!autoOn()||!document.querySelector('#settings').hidden)return;
-  if(autoPicks())countdown(3);
-  else if(canContinue())autoTimer=setTimeout(nextWave,1500);
+  if((prepPicks()||autoOn()&&(autoPicks()||canContinue()))&&document.querySelector('#settings').hidden)countdown(3);
 }
 function leaveResult(){
   clearTimeout(autoTimer);
@@ -794,5 +801,6 @@ const soundButton=document.querySelector('#sound-toggle');const soundLabel=()=>s
 document.querySelector('#settings-close').addEventListener('click',()=>{
   document.querySelector('#settings').hidden=true;
   if(view==='result')showResult();
+  else if(view==='prep')render();
 });
 render();
