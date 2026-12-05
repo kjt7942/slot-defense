@@ -1,6 +1,6 @@
 {
-  "nativeVersion": "0.1.0",
-  "nativeVersionCode": 1,
-  "webVersion": "0.23.0",
-  "minNativeVersion": "0.1.0"
+  "nativeVersion": "0.24.0",
+  "nativeVersionCode": 2,
+  "webVersion": "0.24.0",
+  "minNativeVersion": "0.24.0"
 }
