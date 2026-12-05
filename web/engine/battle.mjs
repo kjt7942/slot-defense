@@ -1,5 +1,6 @@
 import { CLASSES, EVO, PRISM, PRISM_RECIPES, ENEMIES } from './data.mjs';
 import { levelMultiplier } from './growth.mjs';
+import { gearTotals } from './gear.mjs';
 
 export const TICKS_PER_SECOND = 10;
 const alive = u => u.hp > 0;
@@ -19,19 +20,23 @@ export function buildUnit(u, bonuses = {}) {
   const base = u.fused ? { ...PRISM_RECIPES[u.kind], ...u.fusionPower } : u.cls === 'pr' ? PRISM : CLASSES[u.cls];
   if (!base) throw new Error('unknown unit');
   const evo = u.evo ? EVO[u.cls]?.[u.evo] : null;
-  const tr = [base.trait, ...(u.tr || []), ...(evo?.tr || [])];
+  const gear = gearTotals(u);
+  const tr = [base.trait, ...(u.tr || []), ...(evo?.tr || []), ...gear.tr];
   const levels = u.fused ? u.fused.map(cls => bonuses.training?.[cls] || 0) : [bonuses.training?.[u.cls] || 0];
   const training = 1 + .04 * levels.reduce((a, b) => a + b, 0) / levels.length;
   const mul = levelMultiplier(u.lv || 1) / 100 * (1 + .1 * (u.star || 0)) * training;
-  const mhp = Math.round(base.hp * mul * (evo?.hp || 100) / 100 * (1 + (bonuses.hp || 0) / 100) * (u.hpx || 100) / 100);
+  const mhp = Math.round(base.hp * mul * (evo?.hp || 100) / 100 * (1 + ((bonuses.hp || 0) + gear.hp) / 100) * (u.hpx || 100) / 100);
   return {
     ...u, x: u.x * 100 + 50, mhp, hp: mhp,
-    atk: Math.round(base.atk * mul * (evo?.atk || 100) / 100 * (1 + (bonuses.atk || 0) / 100)),
-    def: base.def + (bonuses.def || 0) + tr.filter(t => t === 'guard').length * 2,
+    atk: Math.round(base.atk * mul * (evo?.atk || 100) / 100 * (1 + ((bonuses.atk || 0) + gear.atk) / 100)),
+    def: base.def + (bonuses.def || 0) + gear.def + tr.filter(t => t === 'guard').length * 2,
     spd: Math.max(2, Math.round(base.spd * (evo?.spd || 100) / 100 *
-      (1 - (bonuses.spd || 0) / 100) * (tr.includes('swift') ? .85 : 1))),
-    rng: base.rng * (evo?.rng || 100) / 100 / 10,
+      (1 - ((bonuses.spd || 0) + gear.spd) / 100) * (tr.includes('swift') ? .85 : 1))),
+    rng: base.rng * (evo?.rng || 100) / 100 / 10 * (1 + gear.rng / 100),
     ranged: ['ranged', 'magic', 'support'].includes(base.role) || base.rng * (evo?.rng || 100) / 100 > 1500,
+    boss: gear.boss, leech: gear.leech, regen: gear.regen,
+    // 전직 고유 스킬(합성 프리즘 제외)과 장비 스킬. 같은 스킬은 겹치지 않는다.
+    skills: [...new Set([...(!u.fused && u.evo ? [`${u.cls}_${u.evo}`] : []), ...gear.skills])],
     tr, cd: 0, hits: 0
   };
 }
@@ -44,14 +49,14 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
   // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
   const kindOf = u => prismSkills && u.fused ? u.kind : '';
   const emit = (type, data = {}) => events.push({ tick, type, ...data });
-  // rules 8 전직 고유 스킬. 합성 프리즘은 전용 스킬만 쓴다.
-  const evoOf = u => rules >= 8 && !u.fused && u.evo ? `${u.cls}_${u.evo}` : '';
+  // rules 8 전직 고유 스킬과 장비 스킬.
+  const knows = (u, key) => rules >= 8 && u.skills.includes(key);
   const boss = e => e.leak >= 99;
   const has = p => perks.includes(p);
   function hitUnit(u, amount, ranged = false, source = '') {
     if (!alive(u)) return;
     let n = amount;
-    if (us.some(v => v !== u && alive(v) && evoOf(v) === 'sh_a' && gap(v, u) <= 120)) n *= .85;
+    if (us.some(v => v !== u && alive(v) && knows(v, 'sh_a') && gap(v, u) <= 120)) n *= .85;
     if (ranged && terrain.some(t => t.type === 'bush' && at(u, t))) n *= has('bush') ? .5 : .75;
     n = damage(n, u.def + (tick < u.blessedUntil ? 3 : 0)); u.hp -= n; emit('damageUnit', { id: u.id, amount: n, source });
   }
@@ -110,17 +115,19 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     if (kind === 'dragoon' && u.charge) { atk *= 1 + u.charge / 150; u.charge = 0; }
     const behind = others.filter(e => Math.abs(e.y - target.y) < .5 && e.x > target.x).sort((a,b) => a.x - b.x);
     const around = reach => others.filter(e => gap(e, target) <= reach);
-    const skill = evoOf(u);
     let first = atk;
-    if (skill === 'sw_a' && target.hp < target.mhp * .3) first *= 1.5;
-    if (skill === 'bw_a' && boss(target)) first *= 1.3;
-    if (skill === 'sp_a' && target.mv >= 60) first *= 1.5;
-    if (skill === 'sp_b') first += target.def;
-    if (skill === 'hs_a' && u.hits === 1) { first *= 2; if (!boss(target)) target.stunUntil = tick + 10; }
-    if (skill === 'bw_b') target.boundUntil = tick + 20;
+    if (knows(u, 'sw_a') && target.hp < target.mhp * .3) first *= 1.5;
+    if (knows(u, 'bw_a') && boss(target)) first *= 1.3;
+    if (knows(u, 'sp_a') && target.mv >= 60) first *= 1.5;
+    if (knows(u, 'sp_b')) first += target.def;
+    if (knows(u, 'hs_a') && u.hits === 1) { first *= 2; if (!boss(target)) target.stunUntil = tick + 10; }
+    if (knows(u, 'bw_b')) target.boundUntil = tick + 20;
     // 화상: 주 대상과 폭발에 휘말린 적에게 붙고, 겹치지 않고 갱신된다.
-    if (skill === 'st_a') for (const e of [target, ...around(100)]) e.burn = { until: tick + 30, next: e.burn?.next ?? tick + 10, amount: Math.max(e.burn?.amount || 0, u.atk * .15) };
-    hitEnemy(target, kind === 'archmage' ? atk + target.def / 2 : first, String(u.id));
+    if (knows(u, 'st_a')) for (const e of [target, ...around(100)]) e.burn = { until: tick + 30, next: e.burn?.next ?? tick + 10, amount: Math.max(e.burn?.amount || 0, u.atk * .15) };
+    if (u.boss && boss(target)) first *= 1 + u.boss / 100;
+    const before = Math.max(0, target.hp);
+    hitEnemy(target, kind === 'archmage' ? first + target.def / 2 : first, String(u.id));
+    if (u.leech) u.hp = Math.min(u.mhp, u.hp + Math.round((before - Math.max(0, target.hp)) * u.leech / 100));
     if (kind === 'archmage') {
       for (const e of around(110)) hitEnemy(e, atk * .6, String(u.id));
       // rules 7: 물려받은 관통은 폭발 범위 밖의 뒤쪽 적 하나를 더 맞힌다.
@@ -137,8 +144,8 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       if (u.tr.includes('splash')) for (const e of around(100)) hitEnemy(e, atk * .6, String(u.id));
     }
     if (u.tr.includes('aura')) for (const v of us.filter(v => alive(v) && v !== u && Math.abs(v.y-u.y) <= 1)) v.hp = Math.min(v.mhp, v.hp + Math.max(2, Math.round(v.mhp*.03)));
-    u.cd = skill === 'sw_b' && u.hp * 2 < u.mhp ? Math.max(1, Math.round((u.spd + 1) / 1.3) - 1) : u.spd;
-    if (skill === 'hs_b' && !alive(target)) u.cd = 0;
+    u.cd = knows(u, 'sw_b') && u.hp * 2 < u.mhp ? Math.max(1, Math.round((u.spd + 1) / 1.3) - 1) : u.spd;
+    if (knows(u, 'hs_b') && !alive(target)) u.cd = 0;
   }
   // 치료 병사는 치료할 대상이 있으면 치료하고 true.
   function support(u) {
@@ -155,7 +162,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     const target = us.filter(v => alive(v) && v.hp < v.mhp && Math.abs(v.y - u.y) <= 1).sort((a,b) => a.hp / a.mhp - b.hp / b.mhp)[0];
     if (!target) return false;
     target.hp = Math.min(target.mhp, target.hp + Math.max(4, Math.round(u.atk * 1.4))); u.cd = u.spd;
-    if (evoOf(u) === 'st_b') target.blessedUntil = tick + 30;
+    if (knows(u, 'st_b')) target.blessedUntil = tick + 30;
     return true;
   }
   // 가장 가까운 적을 향해 다가가 공격한다.
@@ -181,7 +188,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     if (tick < e.stunUntil) return;
     const range = e.id === 'd1' ? 800 : e.rng / 10, ranged = range > 150;
     const seen = us.filter(u => alive(u) && u.x <= e.x + 20 && gap(e, u) <= Math.max(AGGRO, range));
-    const taunter = nearestOf(e, seen.filter(u => evoOf(u) === 'sh_b' && gap(e, u) <= 200));
+    const taunter = nearestOf(e, seen.filter(u => knows(u, 'sh_b') && gap(e, u) <= 200));
     const target = taunter || (e.id === 'd1' ? seen.sort((a,b) => a.x - b.x || a.id - b.id)[0] : nearestOf(e, seen));
     const ready = target && reaches(e, target, range, ranged);
     if (e.cd > 0) e.cd--;
@@ -254,6 +261,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
         }
       }
     }
+    if (tick % 10 === 0) for (const u of us.filter(u => alive(u) && u.regen)) u.hp = Math.min(u.mhp, u.hp + Math.max(1, Math.round(u.mhp * u.regen / 100)));
     for (const u of us.filter(alive)) {
       if (roam) { actUnit(u); continue; }
       const nearest = es.filter(e => alive(e) && Math.abs(e.y-u.y) <= (u.ranged ? 1 : 0) && e.x >= u.x).sort((a,b) => a.x-b.x)[0];

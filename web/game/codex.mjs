@@ -1,12 +1,13 @@
 import { EVO_SKILLS, CLS, CLASSES, EVO, PRISM_RECIPES, ENEMIES, ENEMY_ABILITIES, TRAITS } from '../engine/data.mjs';
 import { CAMPAIGNS } from '../engine/campaigns.mjs';
 
-export function codexBody(tab, page, asset, enemyScale) {
+export function codexBody(tab, page, asset, enemyScale, gear) {
   const art = (key,name,sub,scale=1) => `<figure class="codex-card"><i class="unit walk" aria-hidden="true" style="--codex-scale:${scale};background-image:url('${asset('anim/'+key)}')"></i><figcaption><b>${name}</b><small>${sub}</small></figcaption></figure>`;
-  const tabs = `<nav class="codex-tabs" aria-label="도감 분류">${[['ally','아군 진화'],['prism','프리즘 합성'],['enemy','적']].map(([key,label])=>`<button class="btn ${tab===key?'primary':''}" data-codex="${key}" aria-pressed="${tab===key}">${label}</button>`).join('')}</nav>`;
+  const tabs = `<nav class="codex-tabs" aria-label="도감 분류">${[['ally','아군 진화'],['prism','프리즘 합성'],['enemy','적'],['gear','장비']].map(([key,label])=>`<button class="btn ${tab===key?'primary':''}" data-codex="${key}" aria-pressed="${tab===key}">${label}</button>`).join('')}</nav>`;
   const selector = (names,label) => `<nav class="compact-nav" aria-label="${label}">${names.map((name,index)=>`<button class="btn ${page===index?'primary':''}" data-codex-page="${index}" aria-pressed="${page===index}">${name}</button>`).join('')}</nav>`;
   let body;
-  if (tab==='ally') {
+  if (tab==='gear') body=gear(page);
+  else if (tab==='ally') {
     const c=CLS[page], base=CLASSES[c];
     const evolutions=['a','b'].map(v=>art(`${c}_${v}`,EVO[c][v].name,`<img class="codex-skill" src="${asset('skill/'+EVO_SKILLS[`${c}_${v}`].icon)}" alt=""><em>${EVO_SKILLS[`${c}_${v}`].name}</em> ${EVO_SKILLS[`${c}_${v}`].desc}`+[...new Set(EVO[c][v].tr)].filter(t=>t!==base.trait).map(t=>'<br>'+TRAITS[t]).join('')+(c==='sp'&&v==='a'?'<br>긴 무기: 옆 줄 적도 공격':''))).join('');
     body=selector(CLS.map(c=>CLASSES[c].name),'병종')+

@@ -4,6 +4,7 @@ import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
 import { fight } from './battle.mjs';
 import { CAMPAIGNS, COMMON_PERKS } from './campaigns.mjs';
 import { CORES, CORE_IDS, ITEMS, ITEM_IDS } from './economy.mjs';
+import { GEAR, GEAR_IDS, BAG_LIMIT, gearCount, gearFree } from './gear.mjs';
 
 const findCampaign = id => {
   const campaign = CAMPAIGNS.find(c => c.id === id);
@@ -236,6 +237,26 @@ function waveEnemies(s,c,rules = 0) {
   }
   return out;
 }
+// rules 10: 웨이브를 막으면 일반 장비, 5·10웨이브 보스는 그 전장의 레어, 최종 보스는 보물도 준다.
+// 레어는 아직 없는 것부터 나와 모으기 쉽다.
+function loot(s, campaign, wave) {
+  const pick = ids => ids[Math.floor(random(s) * ids.length)];
+  const of = grade => GEAR_IDS.filter(id => GEAR[id].grade === grade && (grade === 'common' || GEAR[id].from === campaign));
+  const gain = id => {
+    const fresh = !gearCount(s, id);
+    s.bag ||= {};
+    s.bag[id] = Math.min(BAG_LIMIT, gearCount(s, id) + 1);
+    return { id, fresh };
+  };
+  const out = [];
+  if (wave === 10) out.push(gain(pick(of('treasure'))));
+  if (wave === 5 || wave === 10) {
+    const rares = of('rare'), missing = rares.filter(id => !gearCount(s, id));
+    out.push(gain(pick(missing.length ? missing : rares)));
+  }
+  out.push(gain(pick(of('common'))));
+  return out;
+}
 function options(s,c) {
   const pool = [...c.perks,...COMMON_PERKS].filter(p=>!s.perks.includes(p)), out=[];
   while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(random(s)*pool.length),1)[0]);
@@ -246,6 +267,22 @@ function apply(s,a) {
   if (a.type === 'start') { start(s,a.campaign,a.resume,a.rules); return; }
   if (!s.campaign) throw new Error('start campaign first');
   const c = findCampaign(s.campaign);
+  // 장비 착용은 전투 보상 선택과 상관없이 언제든 바꿀 수 있다.
+  if (a.type === 'equip' || a.type === 'unequip') {
+    const u = s.army.find(u => u.id === a.id);
+    if (!u) throw new Error('unknown unit');
+    if (a.type === 'equip') {
+      const item = GEAR[a.gear];
+      if (!item) throw new Error('invalid gear');
+      if (u.gear?.[item.slot] === a.gear) return;
+      if (gearFree(s, a.gear) < 1) throw new Error('no gear');
+      u.gear = { ...u.gear, [item.slot]: a.gear };
+    } else {
+      if (!u.gear?.[a.slot]) throw new Error('invalid gear');
+      delete u.gear[a.slot];
+    }
+    return;
+  }
   if (s.offer && a.type !== 'perk') throw new Error('choose perk');
   // 자동 진행은 코어 선택을 미루고 전투를 이어 갈 수 있다.
   if (s.coreOffer && !['perk','core','rerollCore','battle'].includes(a.type)) throw new Error('choose core');
@@ -397,6 +434,7 @@ function apply(s,a) {
         s.gold += bonus.gold; s.gem += bonus.gem; s.nudges += bonus.nudge;
         result.bossReward = bonus;
       }
+      if (a.rules >= 10) result.loot = loot(s, c.id, finished);
       if(finished===10) s.cleared[c.id]=true;
       break;
     }

@@ -717,3 +717,31 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 @keyframes rewardPop{from{transform:scale(.6);opacity:0}}
 @media(prefers-reduced-motion:reduce){.app .outcome .boss-reward{animation:none}}
 @media(max-height:350px){.app .outcome .boss-reward{font-size:14px;padding:1px 10px;margin-bottom:3px}.app .boss-reward>img{width:26px;height:26px}}
+
+/* 장비: 등급 색과 가방·획득·도감 */
+.common{--grade:#b9b3a8}.rare{--grade:#5fb4ff}.treasure{--grade:#ffc43d}
+.app .game-dialog:has(.bag){width:min(780px,96%);max-height:96%;padding:8px 10px}
+.bag p{margin:3px 0;font-size:11px}
+.gear-roster{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
+.app .game-dialog .gear-roster .btn{flex:none;position:relative;width:44px;height:44px;min-width:44px;padding:0}
+.gear-roster img{width:100%;height:100%;object-fit:contain}.gear-roster small{position:absolute;right:2px;bottom:0;font-size:9px}
+.app .game-dialog .bag .btn.picked{outline:2px solid #fff;box-shadow:0 0 10px #ffe98a}
+.gear-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.gear-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px}
+.gear-items>p{grid-column:1/-1}
+.app .game-dialog .gear-slot,.app .game-dialog .gear-item{display:flex;align-items:center;gap:4px;min-width:0;padding:3px 5px;text-align:left;border-color:var(--grade,#8a7a66)}
+.gear-slot img,.gear-slot>i{flex:none;width:30px;height:30px;object-fit:contain;font-style:normal;font-size:20px;text-align:center}
+.gear-item img{flex:none;width:38px;height:38px;object-fit:contain}
+.gear-slot span,.gear-item span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.gear-slot b,.gear-item b{font-size:11px}.gear-slot small,.gear-item small{font-size:10px}
+.gear-item em{font-style:normal;font-size:9px;color:var(--grade)}
+.loot{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0}
+.loot figure{display:flex;align-items:center;gap:5px;margin:0;padding:3px 8px;border:2px solid var(--grade);border-radius:9px;background:#160912cc;box-shadow:0 0 8px -2px var(--grade);text-align:left}
+.loot img{width:34px;height:34px;object-fit:contain}.loot figcaption{display:flex;flex-direction:column;line-height:1.25}
+.loot b{font-size:11px;color:#fff4df}.loot b i{margin-left:4px;font-style:normal;font-size:9px;color:#ff8a65}.loot small{font-size:9px;color:var(--grade)}
+.codex-card.gear-card{border-color:var(--grade)}.gear-card img{flex:none;width:38px;height:38px;object-fit:contain}
+.gear-card.unknown img{filter:brightness(0) opacity(.6)}
+.gear-count{text-align:center;margin:0!important}
+.app .dock .actions .menu{width:50px}
+.app .outcome:has(.loot){gap:4px;padding-top:6px;padding-bottom:6px;max-height:98%;overflow-y:auto}.app .outcome:has(.loot) .boss-reward{padding-top:2px;padding-bottom:2px;margin:2px 0}.app .outcome:has(.loot) .boss-reward img{max-height:28px}
+.app .game-dialog .gear-item,.app .game-dialog .gear-item span,.gear-item small{white-space:normal;word-break:keep-all}
