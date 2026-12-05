@@ -75,3 +75,13 @@ test('옛 착용 기록은 재생하되 refit으로 돌려놓고, 자동 장착�
   assert.deepEqual(s.army.find(u => u.id === bw.id).gear, { weapon: 'maple_bow', accessory: 'copper_ring' });
   assert.deepEqual(autoPlan(s), []);
 });
+
+test('rules 12: 장비 전력만큼 뒤 전장의 적이 강해지고 가을 숲은 그대로다', () => {
+  const firstHp = (campaign, rules) => {
+    const s = act(createGame(7), { type: 'start', campaign });
+    const frame = act(s, { type: 'battle', rules }).lastBattle.events.find(e => e.type === 'frame');
+    return frame.enemies[0].mhp;
+  };
+  assert.equal(firstHp('forest', 12), firstHp('forest', 11));
+  assert.ok(Math.abs(firstHp('void', 12) / firstHp('void', 11) - 1.7) < .02);
+});

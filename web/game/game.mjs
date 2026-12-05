@@ -479,7 +479,7 @@ function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:10})){render();return;}
+  if(!action({type:'battle',rules:12})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};

@@ -18,4 +18,8 @@ export const CAMPAIGNS = [
   later('abyss','심연 지옥','lava',['x9a','x9b','x8b','d3'],2.65,4),
   later('void','공허의 옥좌','lava',['x10a','x10b','x9b','x8b'],2.85,4.5)
 ];
+// rules 12: 장비로 강해진 만큼 적을 올리는 배율. 같은 부대를 장비 유무로 시뮬레이션해 잰
+// 전력 증가(던전 1.2배 ~ 공허 2배)의 약 75%다. 가을 숲은 장비가 거의 없어 그대로 둔다.
+export const GEAR_PRESSURE = { forest:1, dungeon:1.15, volcano:1.3, frost:1.4, desert:1.45,
+  swamp:1.5, storm:1.55, crystal:1.6, abyss:1.65, void:1.7 };
 export const COMMON_PERKS = ['chain','refund','absorbDiscount'];
