@@ -69,7 +69,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
       ...base, i: index, x: 795, y: spec.y ?? index % 3, mhp, hp: mhp,
       atk: Math.round(base.atk * (spec.atkScale ?? 1)),
       shield: base.ability === 'shield' ? Math.floor(mhp * .08) : 0,
-      cd: 0, hits: 0, age: 0, pending: null
+      cd: 0, hits: 0, age: 0, pending: null, summons: 0, minion: spec.minion
     };
     es.push(e); emit('spawn', { id: index, enemy: e.id, y: e.y });
   }
@@ -192,6 +192,15 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     const dy = (target ? target.y : row(e)) - e.y;
     step(e, dx, Math.sign(dy) * Math.min(Math.abs(dy), pace / LANE), pace, []);
   }
+  let summoned = 0;
+  // 소환: 45틱마다 졸개. 적 하나당 2마리, 웨이브당 6마리이며 졸개는 다시 소환하지 않는다.
+  function summon(e) {
+    if (e.ability !== 'summon' || !e.minion || e.summons >= 2 || summoned >= 6 || e.age % 45 !== 0) return;
+    const base = ENEMIES[e.minion], boss = e.leak >= 99;
+    e.summons++;
+    spawnEnemy({ id: e.minion, y: row(e), hpScale: e.mhp * (boss ? .12 : .5) / base.hp, atkScale: e.atk * (boss ? .4 : .7) / base.atk }, 1000 + summoned++);
+    es[es.length - 1].x = Math.min(795, e.x + 30);
+  }
   function enemyStrike(e, target) {
     e.hits++; e.cd = e.spd;
     if (e.id === 'b1' || e.id === 'x3m' || e.id === 'x3k') {
@@ -215,6 +224,11 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     } else {
       const smash = e.id === 'j1' && e.hits % 3 === 0;
       attack(e, target, smash ? 2 : 1);
+      // 연속 공격: 세 번째마다 주 대상 곁의 아군 한 명도 맞는다.
+      if (e.ability === 'volley' && e.hits % 3 === 0) {
+        const other = us.find(u => u !== target && alive(u) && gap(u, target) <= 120);
+        if (other) attack(e, other);
+      }
       if (smash) emit('bossAttack', { enemy: e.id, kind: 'smash', source: e.id, targets: [impact(target)] });
     }
   }
@@ -287,6 +301,7 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     }
     for (const e of es.filter(alive)) {
       e.age++;
+      summon(e);
       if (e.burn && tick >= e.burn.next) {
         hitEnemy(e, e.burn.amount + e.def, 'burn');
         e.burn.next += 10;

@@ -698,3 +698,15 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 .unit-card .evo-skills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 3px;align-content:start}
 .unit-card .evo-skills li:first-child{grid-column:1/-1}
 @media(max-height:350px){.app .unit-card.wide{top:8px;max-height:calc(100% - 70px);z-index:12}}
+.app .bg.frost{background:url('../img/main/bg_frost.webp') center/100% 100%}
+.app .bg.desert{background:url('../img/main/bg_desert.webp') center/100% 100%}
+.app .bg.swamp{background:url('../img/main/bg_swamp.webp') center/100% 100%}
+.app .bg.storm{background:url('../img/main/bg_storm.webp') center/100% 100%}
+.app .bg.crystal{background:url('../img/main/bg_crystal.webp') center/100% 100%}
+.app .bg.abyss{background:url('../img/main/bg_abyss.webp') center/100% 100%}
+.app .bg.void{background:url('../img/main/bg_void.webp') center/100% 100%}
+.stage-row{flex:1;min-height:0;display:flex;gap:8px;align-items:stretch}
+.stage-row>.stages{min-width:0}
+.app .stage-turn{align-self:center;flex:none;min-width:34px;padding:18px 0;font-size:24px}
+.app .stage-turn:disabled{visibility:hidden}
+@media(max-width:720px){.app .stage-info b{font-size:16px;white-space:nowrap;letter-spacing:-.02em}}

@@ -1,4 +1,4 @@
-import { CLS, LINES } from './data.mjs';
+import { ENEMIES, CLS, LINES } from './data.mjs';
 import { evaluateGrid, nudge, blast, WILD } from './slots.mjs';
 import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
 import { fight } from './battle.mjs';
@@ -203,7 +203,19 @@ export function createGame(seed = 1) {
   for (const cls of ['sw','bw']) addUnit(s,cls);
   return s;
 }
+function laterWave(s, c) {
+  const wave = s.wave, count = 2 + Math.floor(wave * .6), m = c.m;
+  const scaled = (id, y, hp, atk) => ({ id, y, hpScale: hp / ENEMIES[id].hp, atkScale: atk / ENEMIES[id].atk, minion: c.minion });
+  const out = Array.from({ length: count }, (_, i) => {
+    const id = c.normals[(wave - 1 + i) % Math.min(c.normals.length, 2 + Math.floor(wave / 2))];
+    return { id, y: i % 3, hpScale: 5.5 * m * (.75 + wave * .025), atkScale: 2.3 * m ** .8, minion: c.minion };
+  });
+  if (wave === 5) out.push(scaled(c.mid, wave % 3, 3200 * m, 105 * m ** .8));
+  if (wave === 10) out.push(scaled(c.boss, wave % 3, 3800 * m, 100 * m ** .8));
+  return out;
+}
 function waveEnemies(s,c,rules = 0) {
+  if (c.m) return laterWave(s, c);
   const wave = s.wave, count = 2 + Math.floor(wave * .6), out=[];
   for (let i = 0; i < count; i++) {
     const enemyIndex = (wave - 1 + i) % Math.min(c.normals.length, 2 + Math.floor(wave / 2));
@@ -344,7 +356,7 @@ function apply(s,a) {
           def:itemSum(s,'def'), spd:itemSum(s,'spd'), training:s.training }});
       s.lastBattle=result; s.attempts++;
       const factor = s.replay ? .5 : 1;
-      const reward = 150 + 30 * (s.wave - 1);
+      const reward = Math.floor((150 + 30 * (s.wave - 1)) * (c.reward || 1));
       const modifiedReward = reward * (1 + itemSum(s, 'bonus') / 100);
       s.gold += Math.floor(modifiedReward * factor * (result.win ? 1 : .5));
       if (!result.win) {

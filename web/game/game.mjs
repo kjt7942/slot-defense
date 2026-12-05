@@ -21,12 +21,15 @@ const scales = {sw:.89,sw_a:.87,sw_b:.9,bw:.84,bw_a:.82,bw_b:.86,sh:.87,sh_a:.89
 // 그림 칸 안에서 발 중심이 가운데보다 벗어난 비율(시트에서 측정). 배치 칸에서 이만큼 되돌린다.
 const footOffset = {sw:.021,sw_a:.053,bw:.033,bw_a:.016,bw_b:.025,sh:.016,sh_a:.01,sp_a:.01,sp_b:.02,st_b:.018,hs:.031,pr:.033,pr_archmage:-.102,pr_dragoon:-.061,pr_saint:-.053};
 // Height of the visible drawing in each 256px animation cell (walk frame).
-const enemyInk = {e1:69,e2:81,e3:77,e4:90,e5:133,e6:118,e7:110,e8:130,d1:58,d2:112,d3:111,d4:156,d5:122,j1:159,j2:135,b1:160,b2:168,x3a:107,x3b:170,x3m:189,x3k:202};
+const enemyInk = {e1:69,e2:81,e3:77,e4:90,e5:133,e6:118,e7:110,e8:130,d1:58,d2:112,d3:111,d4:156,d5:122,j1:159,j2:135,b1:160,b2:168,x3a:107,x3b:170,x3m:189,x3k:202,x4a:111,x4b:202,x4m:197,x4k:213,x5a:170,x5b:182,x5m:171,x5k:189,x6a:131,x6b:181,x6m:201,x6k:140,x7a:157,x7b:178,x7m:217,x7k:188,x8a:154,x8b:176,x8m:195,x8k:147,x9a:177,x9b:141,x9m:180,x9k:211,x10a:180,x10b:193,x10m:181,x10k:208};
 // 시트마다 발 위치(칸 안 높이)가 달라 공중에 뜬다. 땅(0.906)에 맞춰 내리고, 박쥐만 띄운다.
-const enemyDrop = {d1:-.34,d2:.166,d3:.166,d4:.19,d5:.166,j2:.19,b2:.166,x3a:-.09,x3b:-.09,x3m:-.094,x3k:-.094};
-function enemySize(id){const target=id==='d1'?34:['b1','b2','x3k'].includes(id)?105:['e8','d4','j1','j2','x3m'].includes(id)?78:55;return Math.round(target*256/(enemyInk[id]||160));}
+const enemyDrop = {d1:-.34,d2:.166,d3:.166,d4:.19,d5:.166,j2:.19,b2:.166,x3a:-.09,x3b:-.09,x3m:-.094,x3k:-.094,x4a:-0.094,x4b:-0.094,x4m:-0.094,x4k:-0.094,x5a:-0.094,x5b:-0.09,x5m:-0.094,x5k:-0.094,x6a:-0.069,x6b:-0.069,x6m:-0.069,x6k:-0.069,x7a:-0.071,x7b:-0.071,x7m:-0.071,x7k:-0.071,x8a:-0.051,x8b:-0.071,x8m:-0.071,x8k:-0.071,x9a:-0.069,x9b:-0.069,x9m:-0.069,x9k:-0.069,x10a:-0.028,x10b:-0.065,x10m:-0.065,x10k:-0.065};
+const isBoss=id=>ENEMIES[id]?.leak>=99;
+function enemySize(id){const target=id==='d1'?34:['b1','b2'].includes(id)||/^x\d+k$/.test(id)?105:['e8','d4','j1','j2'].includes(id)||/^x\d+m$/.test(id)?78:/^x([4-9]|10)b$/.test(id)?68:55;return Math.round(target*256/(enemyInk[id]||160));}
 const perkNames = {bush:['수풀 엄폐','수풀에서 원거리 피해 감소'],trapImmune:['함정 무효','아군 함정 피해 무효'],trapEnemies:['역이용','함정이 적도 공격'],lavaImmune:['화염 면역','용암 피해 무효'],lavaAttack:['화염 강화','용암 위 공격력 증가'],chain:['연쇄 당첨','이전과 같은 당첨 시 추가 소환'],refund:['첫 꽝 환급','첫 꽝의 스핀 비용 환급'],absorbDiscount:['흡수 할인','흡수 후 다음 스핀 할인']};
-const stageBoss = {forest:'b1',dungeon:'b2',volcano:'x3k'};
+const stageBoss = {forest:'b1',dungeon:'b2',volcano:'x3k',frost:'x4k',desert:'x5k',swamp:'x6k',storm:'x7k',crystal:'x8k',abyss:'x9k',void:'x10k'};
+const STAGE_PAGE = 5;
+let stagePage = null;
 const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/key',lavaImmune:'item/hood',lavaAttack:'item/charm_fire',chain:'item/dice_pair',refund:'item/purse',absorbDiscount:'item/tome'};
 let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', fusionRecipe = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
@@ -239,7 +242,13 @@ function campaignPanel() {
     const body = !recovery && !loadIssue && state ? newGameWarning() : `<p class="confirm-note">${detail}</p>`;
     return dialog(title, `${body}${saveFailed?'<p class="panel-feedback" role="status">저장하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요.</p>':''}<div class="close-row"><button class="btn" data-act="cancel-new">취소</button><button class="btn danger-go" data-act="confirm-new">${recovery?'이전 저장으로 복구':'모두 지우고 새로 시작'}</button></div>`, false);
   }
-  const cards = CAMPAIGNS.map((c,i) => {
+  // 전장이 많아 다섯 곳씩 넘겨 본다. 처음에는 하던 전장(또는 가장 앞선 전장)이 있는 쪽을 연다.
+  const pages = Math.ceil(CAMPAIGNS.length / STAGE_PAGE);
+  const front = state?.campaign && state.wave <= 10 ? CAMPAIGNS.findIndex(c=>c.id===state.campaign) : CAMPAIGNS.findIndex(c=>!state?.cleared[c.id]);
+  const page = stagePage ?? Math.floor((front < 0 ? CAMPAIGNS.length - 1 : front) / STAGE_PAGE);
+  const turn = (to,label,mark) => `<button class="btn stage-turn" data-stage-page="${to}" aria-label="${label}" ${to<0||to>=pages?'disabled':''}>${mark}</button>`;
+  const cards = CAMPAIGNS.slice(page*STAGE_PAGE,(page+1)*STAGE_PAGE).map((c,n) => {
+    const i = page*STAGE_PAGE + n;
     const open = !loadIssue && (i===0 || state?.cleared[CAMPAIGNS[i-1].id]);
     const now = state?.campaign===c.id && (state.wave<=10 || state.coreOffer || state.offer);
     const done = state?.cleared[c.id];
@@ -248,7 +257,7 @@ function campaignPanel() {
     return `<button class="stage ${open?'':'locked'} ${now?'now':''}" ${now?'data-act="continue"':`data-start="${c.id}"`} ${open?'':'disabled'}>${picture('main/bg_'+c.id,'stage-bg')}<i class="stage-boss" style="background-image:url('${asset('anim/'+stageBoss[c.id])}')"></i>${open?'':'<i class="stage-lock"></i>'}${done?'<em class="stage-done">클리어</em>':''}<span class="stage-info"><small>STAGE ${i+1}</small><b>${c.name}</b><span class="stage-cta">${label}</span></span></button>`;
   }).join('');
   const recovery = loadIssue ? `<aside class="save-recovery" role="status"><p>${loadIssue} 새 게임을 확인하기 전까지 현재 저장을 보호합니다.</p><button class="btn" data-act="retry-load">다시 읽기</button>${original!==null?'<button class="btn" data-act="export-save">원본 내보내기</button>':''}${previous?'<button class="btn" data-act="restore-save">이전 저장 복구</button>':''}</aside>` : '';
-  return `<div class="title-screen"><header class="title-head">${picture('ui/sym_wild','title-gem')}<h1>슬롯 디펜스</h1>${picture('ui/sym_wild','title-gem')}</header><div class="stages">${cards}</div>${recovery}<footer class="title-foot"><p>${loadIssue?'':'전장마다 진행이 저장되고, 병사·성장·아이템은 함께 씁니다'}</p>${state||loadIssue?'<button class="btn" data-act="new-game">새 게임</button>':''}<button class="btn" data-act="settings">⚙ 설정</button></footer></div>`;
+  return `<div class="title-screen"><header class="title-head">${picture('ui/sym_wild','title-gem')}<h1>슬롯 디펜스</h1>${picture('ui/sym_wild','title-gem')}</header><div class="stage-row">${turn(page-1,'이전 전장','‹')}<div class="stages">${cards}</div>${turn(page+1,'다음 전장','›')}</div>${recovery}<footer class="title-foot"><p>${loadIssue?'':'전장마다 진행이 저장되고, 병사·성장·아이템은 함께 씁니다'}</p>${state||loadIssue?'<button class="btn" data-act="new-game">새 게임</button>':''}<button class="btn" data-act="settings">⚙ 설정</button></footer></div>`;
 }
 function dialog(title,contents,close=true){
   return `<div class="shade"><div class="game-dialog" role="dialog" aria-label="${title}"><h2>${title}</h2>${contents}${close?'<div class="close-row"><button class="btn" data-act="close-panel">닫기</button></div>':''}</div></div>`;
@@ -376,7 +385,7 @@ function battleOverlay() {
 }
 function render() {
   const battle=view==='battle', result=view==='result';
-  playMusic((battle||result)&&sim&&bossWave(sim.before.wave)?'boss':state&&view!=='campaign'?state.campaign:'forest');
+  playMusic((battle||result)&&sim&&bossWave(sim.before.wave)?(sim.before.campaign==='void'&&sim.before.wave===10?'final':'boss'):state&&view!=='campaign'?state.campaign:'forest');
   fit();
   if(!state||view==='campaign'){
     app.className='app prep';
@@ -407,7 +416,7 @@ function render() {
 const at=o=>({x:o.x/800*100,y:(o.y+.62)/3*100});
 function actorNode(layer,key,cls,art,extra=''){let n=layer.nodes.get(key);if(!n){n=document.createElement('div');n.className=cls;n.innerHTML=`<i class="unit idle" style="background-image:url('${asset('anim/'+art)}')"></i>${extra}<div class="hp"><i></i></div>`;n.firstChild.style.setProperty('--unit-scale',scales[art]||1);layer.appendChild(n);layer.nodes.set(key,n);}return n;}
 function pose(n,state){const el=n.firstChild,cls='unit '+state;if(el.className!==cls)el.className=cls;}
-function place(n,o,dy){n.style.zIndex=['b1','b2','x3k','x3m','j1','j2'].includes(o.enemy)?1:2+Math.round(o.y*1.5);n.style.setProperty('--depth',(.92+.08*Math.max(0,Math.min(2,(o.y+dy)-.5))).toFixed(3));n.style.left=o.x/800*100+'%';n.style.top=(o.y+dy)/3*100+'%';n.lastChild.firstChild.style.width=Math.max(0,o.hp/o.mhp*100)+'%';}
+function place(n,o,dy){n.style.zIndex=isBoss(o.enemy)?1:2+Math.round(o.y*1.5);n.style.setProperty('--depth',(.92+.08*Math.max(0,Math.min(2,(o.y+dy)-.5))).toFixed(3));n.style.left=o.x/800*100+'%';n.style.top=(o.y+dy)/3*100+'%';n.lastChild.firstChild.style.width=Math.max(0,o.hp/o.mhp*100)+'%';}
 function drawFrame(){if(!sim)return;const actors=app.querySelector('.actors');if(!actors)return;const i=Math.min(sim.index,sim.frames.length-1),f=sim.frames[i];if(!f)return;
 if(!actors.nodes){actors.nodes=new Map();actors.innerHTML='<div class="telegraphs"></div><div class="fxlayer"></div>';sim.drawn=f.tick-1;sim.busy={};}
 const prev=sim.frames[Math.max(0,i-1)],fx=actors.querySelector('.fxlayer');
@@ -593,6 +602,7 @@ app.addEventListener('click',e=>{
   }
   if(a==='campaign'){view='campaign';panel='';notice='';render();return;}
   if(view==='campaign'){
+    if(d.stagePage!==undefined){stagePage=Number(d.stagePage);render();return;}
     if(a==='retry-load'){
       readSave();
       if(!loadIssue)enterLast();
