@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'">
   <link rel="icon" href="data:,">
   <title>슬롯디펜스</title>
+  <link rel="preload" as="image" href="./img/loading/defense.webp" fetchpriority="high">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./game/prototype.css">
   <link rel="stylesheet" href="./game/game.css">
@@ -16,10 +17,18 @@
 </head>
 <body>
   <main id="app" class="app"></main>
-  <div id="boot">
-    <strong>슬롯 디펜스</strong>
-    <p id="boot-status" role="status">업데이트 확인 중…</p>
-    <button id="boot-skip" type="button" hidden>건너뛰고 시작</button>
+  <div id="boot" class="boot-screen">
+    <div class="boot-embers" aria-hidden="true"></div>
+    <div class="boot-content">
+      <h1 class="boot-title">슬롯 디펜스</h1>
+      <div class="boot-meter" role="progressbar" aria-label="로딩 중">
+        <div class="boot-track"></div>
+      </div>
+      <p id="boot-status" role="status">업데이트 확인 중…</p>
+      <div class="boot-actions">
+        <button id="boot-skip" type="button" hidden>건너뛰고 시작</button>
+      </div>
+    </div>
   </div>
   <main id="settings" hidden>
     <div class="settings-card" role="dialog" aria-labelledby="app-title">

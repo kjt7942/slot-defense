@@ -86,3 +86,213 @@ a { color: var(--mint); text-underline-offset: .15em; }
 @media (max-width: 520px) and (orientation: portrait) {
   main { grid-template-columns: 1fr; }
 }
+
+#boot.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  overflow: hidden;
+  padding: 0 max(16px, env(safe-area-inset-right))
+    max(8px, 3vh, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 22%, #382335, #120e16 79%);
+  color: #fff0d7;
+  text-align: center;
+}
+
+#boot::before,
+#boot::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+}
+
+#boot::before {
+  background: url("./img/loading/defense.webp") center 68% / cover no-repeat;
+  transform-origin: 50% 45%;
+  animation: boot-zoom 22s ease-in-out infinite alternate;
+}
+
+#boot::after {
+  background:
+    radial-gradient(ellipse 35% 36% at 50% 83%, #100913b8, transparent),
+    linear-gradient(180deg, transparent 49%, #160d1a2e 65%, #120b15ca 100%);
+}
+
+#boot .boot-embers,
+#boot .boot-embers::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 14% 68%, #ffe8a3 0 1px, #ff782c5c 2px, transparent 5px),
+    radial-gradient(circle at 24% 80%, #ffb87a 0 1px, transparent 3px),
+    radial-gradient(circle at 29% 49%, #ed9861 0 1px, transparent 4px),
+    radial-gradient(circle at 75% 64%, #ffdf98 0 1px, #ff792e75 2px, transparent 5px),
+    radial-gradient(circle at 83% 72%, #ffac58 0 1px, transparent 3px),
+    radial-gradient(circle at 92% 52%, #dd7bff 0 1px, transparent 4px);
+  animation: boot-drift 9s linear infinite;
+}
+
+#boot .boot-embers::after {
+  content: "";
+  inset: 14% -6% -12% 6%;
+  animation-delay: -4.5s;
+}
+
+#boot .boot-content {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 420px);
+}
+
+#boot .boot-title {
+  margin: 0 0 clamp(7px, 2vh, 16px);
+  color: #ffe3a6;
+  font-family: GameHeavy, "Noto Sans CJK KR", sans-serif;
+  font-size: clamp(36px, min(8vw, 14vh), 100px);
+  font-weight: 900;
+  line-height: 1.13;
+  letter-spacing: -.035em;
+  text-shadow: 0 2px #733511, 0 4px #361609, 0 6px 10px #120916;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  #boot .boot-title {
+    background: linear-gradient(#fffaeb 10%, #ffe0a0 37%, #d98d36 63%, #ffdb82 84%, #fff2bd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-stroke: 1px #fff2c97a;
+    color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 1px #6f3418) drop-shadow(0 2px #37160d) drop-shadow(0 4px 8px #130b17);
+  }
+}
+
+#boot .boot-meter {
+  position: relative;
+  width: min(65%, 256px);
+  padding: 2px;
+  border: 1px solid #e9b461;
+  border-radius: 4px;
+  background: #442319;
+  box-shadow: 0 1px 0 #140b13, 0 0 12px #e99a492d;
+}
+
+#boot .boot-meter::before,
+#boot .boot-meter::after {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: #ffda90;
+  box-shadow: 0 0 6px #ffb052;
+  transform: translateY(-50%) rotate(45deg);
+  content: "";
+}
+
+#boot .boot-meter::before { left: -3px; }
+#boot .boot-meter::after { right: -3px; }
+
+#boot .boot-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: #22131d;
+}
+
+#boot .boot-track::after {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, #e88c2900, #ffb94e 36%, #fff0b9 71%, #eb983200);
+  animation: boot-sweep 1.9s ease-in-out infinite;
+  content: "";
+}
+
+#boot #boot-status {
+  margin: 7px 0 2px;
+  color: #ffe5c9;
+  font: 700 13px/1.45 GameText, "Noto Sans CJK KR", sans-serif;
+  text-shadow: 0 1px 3px #100916, 0 1px 6px #100916;
+}
+
+#boot #boot-status::before { content: none; }
+
+#boot .boot-actions {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(8px, 3vh, env(safe-area-inset-bottom));
+}
+
+#boot #boot-skip {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #dba761;
+  border-radius: 6px;
+  background: linear-gradient(#553326, #2c1a20);
+  color: #ffebcd;
+  font-size: 13px;
+  box-shadow: inset 0 1px #ffd8a22e, 0 2px 8px #120c18aa;
+}
+
+#boot #boot-skip:hover,
+#boot #boot-skip:focus-visible {
+  border-color: #fff0b7;
+  background: linear-gradient(#744a32, #41252a);
+}
+
+@keyframes boot-zoom {
+  to { transform: scale(1.055); }
+}
+
+@keyframes boot-drift {
+  0% { opacity: 0; transform: translateY(14px); }
+  34% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(-38px); }
+}
+
+@keyframes boot-sweep {
+  from { transform: translateX(-105%); }
+  to { transform: translateX(245%); }
+}
+
+@media (min-aspect-ratio: 12/5) {
+  #boot::before { background-position-y: 48%; }
+}
+
+@media (max-aspect-ratio: 17/10) {
+  #boot::before { background-position-x: 29%; }
+}
+
+@media (orientation: portrait) {
+  #boot::before {
+    background-position-x: 33%;
+    transform-origin: 33% 45%;
+  }
+}
+
+@media (max-width: 520px) {
+  #boot .boot-actions {
+    position: static;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot::before,
+  #boot .boot-embers,
+  #boot .boot-embers::after,
+  #boot .boot-track::after {
+    animation: none;
+  }
+
+  #boot .boot-embers { display: none; }
+  #boot .boot-track::after { margin-inline: auto; }
+}
