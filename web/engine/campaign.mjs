@@ -155,6 +155,7 @@ function nudgePaid(s, a) {
   }));
 }
 // 캠페인마다 따로 이어지는 값. 병사·훈련·아이템·다이아·클리어 기록은 모든 전장이 함께 쓴다.
+// 골드도 shareGold 이후에는 함께 쓴다.
 const RUN_KEYS = ['wave','gold','castle','perks','offer','cores','coreOffer','attempts','replay','refunded','blastUsed',
   'nudges','spins','fresh','discount','lastWin','grid','terrain','shop','bought','shopRefreshes','carried'];
 // rules 6: 전장을 끝내며 고른 코어는 다음에 들어가는 전장에서 효력을 낸다.
@@ -169,6 +170,12 @@ function takeCarried(s) {
 }
 function start(s, id, resume, rules = 0) {
   resolveGrid(s);
+  // 골드를 함께 쓰는 저장은 전장을 옮기거나 다시 시작해도 가진 골드를 그대로 둔다.
+  const kept = s.sharedGold && s.campaign ? s.gold : null;
+  enter(s, id, resume, rules);
+  if (kept !== null) s.gold = kept;
+}
+function enter(s, id, resume, rules) {
   const c = findCampaign(id);
   // resume이 없는 예전 저장 기록은 옛 규칙(항상 1웨이브)으로 재생한다.
   if (resume) {
@@ -273,6 +280,13 @@ function apply(s,a) {
   if (!s.campaign) throw new Error('start campaign first');
   const c = findCampaign(s.campaign);
   // 장비 착용은 전투 보상 선택과 상관없이 언제든 바꿀 수 있다.
+  // 전장별로 나뉘어 있던 골드를 한 번 합치고, 이후로는 모든 전장이 함께 쓴다.
+  if (a.type === 'shareGold') {
+    if (s.sharedGold) return;
+    for (const run of Object.values(s.progress || {})) { s.gold += run.gold || 0; delete run.gold; }
+    s.sharedGold = true;
+    return;
+  }
   // rules 11: 병종 제한 전에 착용한 장비 중 맞지 않는 것을 가방으로 돌린다.
   if (a.type === 'refit') {
     for (const u of s.army) for (const [slot, id] of Object.entries(u.gear || {})) if (!fits(u, id)) delete u.gear[slot];
@@ -416,6 +430,8 @@ function apply(s,a) {
           const carried = s.carried || [];
           delete s.carried;
           start(s, s.campaign);
+          // 골드가 바닥난 채 처음부터 하게 되어 막히지 않도록 시작 골드는 보장한다.
+          s.gold = Math.max(s.gold, 450);
           for (const id of carried) { s.carryCore = id; takeCarried(s); }
           result.collapsed = true;
           s.lastBattle = result;

@@ -408,6 +408,10 @@ function battleOverlay() {
   }
 }
 function render() {
+  if(state?.campaign&&!state.sharedGold){
+    const had=state.gold;
+    if(action({type:'shareGold'})&&state.gold>had)notice=`전장별 골드를 합쳤어요. +${state.gold-had}`;
+  }
   const battle=view==='battle', result=view==='result';
   playMusic((battle||result)&&sim&&bossWave(sim.before.wave)?(sim.before.campaign==='void'&&sim.before.wave===10?'final':'boss'):state&&view!=='campaign'?state.campaign:'forest');
   fit();
