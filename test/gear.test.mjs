@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, act, replay, save } from '../web/engine/campaign.mjs';
-import { GEAR, GEAR_IDS, gearFree } from '../web/engine/gear.mjs';
+import { GEAR, GEAR_IDS, gearFree, fits, autoPlan, misfits } from '../web/engine/gear.mjs';
 import { CAMPAIGNS } from '../web/engine/campaigns.mjs';
 import { EVO_SKILLS } from '../web/engine/data.mjs';
 import { buildUnit, fight } from '../web/engine/battle.mjs';
@@ -53,4 +53,25 @@ test('장비는 능력치와 스킬에 반영된다', () => {
   assert.deepEqual(geared.skills, ['sw_a']);
   const hit = u => fight({ units: [u], enemies: [{ id: 'e5', y: 0 }], roam: true, rules: 10 });
   assert.ok(hit(worn).ticks < hit(unit).ticks);
+});
+
+test('병종 제한: 장신구는 누구나, 모든 병종은 부위마다 일반 장비가 있다', () => {
+  for (const cls of ['sw','bw','sh','st','sp','hs']) for (const slot of ['weapon','armor','tome','skill'])
+    assert.ok(GEAR_IDS.some(id => GEAR[id].slot === slot && GEAR[id].grade === 'common' && fits({ cls }, id)), cls + slot);
+  for (const id of GEAR_IDS) assert.equal(!GEAR[id].cls, GEAR[id].slot === 'accessory', id);
+  assert.ok(fits({ cls:'pr', fused:['sw','sh','st'] }, 'crystal_staff') && !fits({ cls:'bw' }, 'void_sword'));
+});
+
+test('옛 착용 기록은 재생하되 refit으로 돌려놓고, 자동 장착은 맞는 빈 칸만 채운다', () => {
+  let s = act(createGame(5), { type: 'start', campaign: 'forest' });
+  s.bag = { void_sword: 1, maple_bow: 1, rusty_sword: 1, copper_ring: 3 };
+  const [sw, bw] = s.army;
+  assert.throws(() => act(s, { type: 'equip', id: bw.id, gear: 'void_sword', rules: 11 }), /wrong class/);
+  const old = act(s, { type: 'equip', id: bw.id, gear: 'void_sword' });
+  assert.ok(misfits(old));
+  assert.equal(gearFree(act(old, { type: 'refit' }), 'void_sword'), 1);
+  for (const p of autoPlan(s)) s = act(s, { type: 'equip', ...p, rules: 11 });
+  assert.deepEqual(s.army.find(u => u.id === sw.id).gear, { weapon: 'void_sword', accessory: 'copper_ring' });
+  assert.deepEqual(s.army.find(u => u.id === bw.id).gear, { weapon: 'maple_bow', accessory: 'copper_ring' });
+  assert.deepEqual(autoPlan(s), []);
 });

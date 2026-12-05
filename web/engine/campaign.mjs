@@ -4,7 +4,7 @@ import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
 import { fight } from './battle.mjs';
 import { CAMPAIGNS, COMMON_PERKS } from './campaigns.mjs';
 import { CORES, CORE_IDS, ITEMS, ITEM_IDS } from './economy.mjs';
-import { GEAR, GEAR_IDS, BAG_LIMIT, gearCount, gearFree } from './gear.mjs';
+import { GEAR, GEAR_IDS, BAG_LIMIT, gearCount, gearFree, fits } from './gear.mjs';
 
 const findCampaign = id => {
   const campaign = CAMPAIGNS.find(c => c.id === id);
@@ -268,12 +268,18 @@ function apply(s,a) {
   if (!s.campaign) throw new Error('start campaign first');
   const c = findCampaign(s.campaign);
   // 장비 착용은 전투 보상 선택과 상관없이 언제든 바꿀 수 있다.
+  // rules 11: 병종 제한 전에 착용한 장비 중 맞지 않는 것을 가방으로 돌린다.
+  if (a.type === 'refit') {
+    for (const u of s.army) for (const [slot, id] of Object.entries(u.gear || {})) if (!fits(u, id)) delete u.gear[slot];
+    return;
+  }
   if (a.type === 'equip' || a.type === 'unequip') {
     const u = s.army.find(u => u.id === a.id);
     if (!u) throw new Error('unknown unit');
     if (a.type === 'equip') {
       const item = GEAR[a.gear];
       if (!item) throw new Error('invalid gear');
+      if (a.rules >= 11 && !fits(u, a.gear)) throw new Error('wrong class');
       if (u.gear?.[item.slot] === a.gear) return;
       if (gearFree(s, a.gear) < 1) throw new Error('no gear');
       u.gear = { ...u.gear, [item.slot]: a.gear };

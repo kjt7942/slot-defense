@@ -11,7 +11,7 @@ import { CORES, ITEMS } from '../engine/economy.mjs';
 import { attackFx, bossFx, burst, dmgNum, setFxSpeed } from './fx.mjs';
 import { sfx, playMusic, soundOn, setSound } from './audio.mjs';
 import { codexBody } from './codex.mjs';
-import { GEAR, GEAR_SLOTS, gearFree } from '../engine/gear.mjs';
+import { GEAR, GEAR_SLOTS, autoPlan, misfits } from '../engine/gear.mjs';
 import { bagBody, lootStrip, gearCodex } from './gear.mjs';
 
 const app = document.querySelector('#app');
@@ -34,7 +34,7 @@ const STAGE_PAGE = 5;
 let stagePage = null;
 const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/key',lavaImmune:'item/hood',lavaAttack:'item/charm_fire',chain:'item/dice_pair',refund:'item/purse',absorbDiscount:'item/tome'};
 let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', fusionRecipe = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
-const bag = { unit: null, slot: 'weapon', page: 0 };
+const bag = { unit: null, item: null };
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
 const savedSpeed=()=>{try{const v=Number(localStorage.getItem('slot-defense.speed'));return v===2||v===4?v:1;}catch{return 1;}};
 let battleSpeed=savedSpeed();
@@ -156,7 +156,7 @@ function saveStatus() {
   if (!saveFailed) return '';
   return `<aside class="save-warning" role="status"><span>저장 실패 · ${lastSaved==='불러온 저장'?lastSaved+' 이후 미저장':lastSaved?'마지막 저장 '+lastSaved:'저장된 진행 없음'}</span><button data-act="retry-save">재시도</button>${state?'<button data-act="export-save">내보내기</button>':''}</aside>`;
 }
-function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);const paidNudge=a.type==='nudge'&&!state.pending;state=act(state,a);if(resolves||paidNudge)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge',equip:'merge',unequip:'lock'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.','no deployed units':'병사를 전장에 배치하세요.','invalid item':'이미 구매했거나 보유 한도에 도달했습니다.','invalid training':'최대 훈련 레벨입니다.','no gear':'남은 장비가 없습니다.'})[e.message]||e.message; return false; } }
+function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);const paidNudge=a.type==='nudge'&&!state.pending;state=act(state,a);if(resolves||paidNudge)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge',equip:'merge',unequip:'lock'}[a.type];if(sound&&!(quiet&&(a.type==='nudge'||a.type==='equip')))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.','no deployed units':'병사를 전장에 배치하세요.','invalid item':'이미 구매했거나 보유 한도에 도달했습니다.','invalid training':'최대 훈련 레벨입니다.','no gear':'남은 장비가 없습니다.','wrong class':'이 병종은 착용할 수 없습니다.'})[e.message]||e.message; return false; } }
 function fit(){ app.style.width='100vw';app.style.height='100dvh'; }
 addEventListener('resize',fit);
 // 웨이브 진행: 5웨이브 묶음의 점 4개와 보스(5·10웨이브) 해골.
@@ -183,7 +183,7 @@ const itemStatus = (id,i) => {
   const count = item.gold||item.gem ? null : state.items.filter(held=>held===id).length;
   return {count, blocked:state.bought.includes(i)?'구매 완료':count>=ITEM_LIMIT?'보유 한도 도달':'', affordable:item.g<=state.gold&&item.m<=state.gem};
 };
-const badges = () => ({bag:state.army.some(u=>u.x!==null&&Object.keys(GEAR).some(id=>!u.gear?.[GEAR[id].slot]&&gearFree(state,id)>0)),shop:state.shop.some((id,i)=>{const item=itemStatus(id,i);return !item.blocked&&item.affordable;}),train:CLS.some(c=>state.training[c]<TRAIN_LIMIT&&trainCost(state,c)<=state.gold)});
+const badges = () => ({bag:autoPlan(state).some(p=>state.army.find(u=>u.id===p.id).x!==null),shop:state.shop.some((id,i)=>{const item=itemStatus(id,i);return !item.blocked&&item.affordable;}),train:CLS.some(c=>state.training[c]<TRAIN_LIMIT&&trainCost(state,c)<=state.gold)});
 function footer() {
   const reserve=state.army.filter(u=>u.x===null), deployed=state.army.length-reserve.length, on=badges();
   const pageSize=5, pages=Math.max(1,Math.ceil(reserve.length/pageSize));
@@ -222,7 +222,7 @@ function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||p
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
 const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}<ul class="evo-skills">${skillItems(s)}</ul><small>전직하기</small></button>`;}).join('')}</div>`:'';
 const now=cardStat(u);
-return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}<br><em>보유 스킬 ${skillsOf(now).map(k=>`${picture('skill/'+k.icon)}${k.name}`).join(' ')||'없음'}</em></p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${skillBox(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p class="basis">훈련·장비 포함 · 아이템·코어 제외</p><div class="card-actions"><button class="btn" data-act="bag">장비 ${Object.keys(u.gear||{}).length}/${Object.keys(GEAR_SLOTS).length}</button>${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
+return `<aside class="unit-card${evo?' wide':''}">${evo?`<p class="now">현재 ${unitName(u)} · 체력 ${now.mhp} · 공격 ${now.atk} · 방어 ${now.def}<br><em>보유 스킬 ${skillsOf(now).map(k=>`${picture('skill/'+k.icon)}${k.name}`).join(' ')||'없음'}</em></p>`:`<div class="card-head">${picture('units/'+unitKey(u))}<div><b>${unitName(u)}</b><span>Lv.${u.lv}/${maxLevel(u)} ${stars(u)}</span></div></div>${statList(now)}${skillBox(now)}`}${evo}${evo?'':`<p>${hint}</p>`}<p class="basis">훈련·장비 포함 · 아이템·코어 제외</p><div class="card-actions"><button class="btn" data-act="bag-unit">장비 ${Object.keys(u.gear||{}).length}/${Object.keys(GEAR_SLOTS).length}</button>${u.evo||u.cls==='pr'?`<button class="btn" data-act="fusion">프리즘 합성 ${Math.min(3,new Set(state.army.filter(canFuse).map(v=>v.cls)).size)}/3</button>`:''}${u.x!==null?'<button class="btn" data-act="recall">대기석으로</button>':''}<button class="btn card-close" data-act="deselect" aria-label="닫기">×</button></div></aside>`;}
 function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(state.army.find(x=>x.id===u.id)||u)).join(' · ');const parts=[];if(p.recruited.length)parts.push(`${names(p.recruited)} 소환`);if(p.absorbed.length)parts.push(`${names(p.absorbed)} 자동 흡수`);if(!p.lines.length)parts.push('꽝');if(p.gold>0)parts.push(`골드 환급·보상 +${p.gold}`);if(p.gem>0)parts.push(`다이아 +${p.gem}`);return parts.join(' · ')||'보상이 처리되었습니다';}
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
 function pendingText(){
@@ -338,7 +338,7 @@ const rerollButton = () => `<button class="btn" data-act="reroll" ${state.gem<1?
 const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','price-icon')} ${state.gold} · ${picture('ui/ic_gem','price-icon')} ${state.gem}</p>`;
 function panels() {
   if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160)),page=>gearCodex(state,page,picture)));
-  if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,u=>'units/'+unitKey(u),unitName)}${feedback()}</div>`,false);
+  if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,unitName)}${feedback()}</div>`,false);
   if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
   if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">${state.wave>10?'승리 보상입니다. 고른 코어는 다음에 들어가는 전장에서 쓰입니다.':'승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.'}</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
   if(panel==='shop')return dialog('상점',`${balance()}<div class="choices cards shop-cards">${state.shop.map((id,i)=>{
@@ -415,8 +415,11 @@ function render() {
     }
   } else {
     app.className='app prep'+(drawer&&drawerOpen?' spin':'');
-    const overlay=panels();
+    // 병종 제한이 생기기 전에 착용한 맞지 않는 장비는 가방으로 돌린다.
+    if(misfits(state)&&action({type:'refit'}))notice='병종에 맞지 않는 장비를 가방으로 돌렸어요.';
+    const overlay=panels(),scrolled=app.querySelector('.bag-list')?.scrollTop;
     app.innerHTML=`<div class="bg ${state.campaign}"></div>${hud()}${board(false)}${footer()}${drawer?spinDrawer():''}${notice&&!drawer&&!overlay?`<div class="game-notice" role="status">${notice}</div>`:''}${unitCard()}${overlay}`;
+    if(scrolled)app.querySelector('.bag-list')?.scrollTo(0,scrolled);
   }
   updateSaveStatus();
 }
@@ -698,20 +701,19 @@ app.addEventListener('click',e=>{
     panel=a;
     mode='';
     notice='';
-  } else if(a==='bag'){
+  } else if(a==='bag'||a==='bag-unit'){
     panel='bag';
-    bag.unit=selected??bag.unit;
-    bag.page=0;
-    // 고른 부위가 비어 있으면 가진 장비가 있는 부위부터 보여 준다.
-    const have=Object.keys(state.bag||{}).map(id=>GEAR[id].slot);
-    if(have.length&&!have.includes(bag.slot))bag.slot=Object.keys(GEAR_SLOTS).find(s=>have.includes(s));
+    bag.unit=a==='bag-unit'?selected:null;
+    bag.item=null;
     mode='';
     notice='';
-  } else if(d.gearUnit){bag.unit=Number(d.gearUnit);notice='';}
-  else if(d.gearSlot){bag.slot=d.gearSlot;bag.page=0;notice='';}
-  else if(d.gearPage!==undefined)bag.page=Number(d.gearPage);
-  else if(d.equip)action({type:'equip',id:bag.unit,gear:d.equip});
-  else if(d.unequip)action({type:'unequip',id:bag.unit,slot:d.unequip});
+  } else if(d.gearItem){bag.item=d.gearItem;notice='';}
+  else if(d.equip)action({type:'equip',id:bag.unit,gear:d.equip,rules:11});
+  else if(d.unequip)action({type:'unequip',id:Number(d.wearer),slot:d.unequip});
+  else if(a==='auto-equip'){
+    const plan=autoPlan(state);
+    if(plan.filter(p=>action({type:'equip',...p,rules:11},true)).length){sfx('merge');notice=`장비 ${plan.length}개를 장착했어요.`;}
+  }
   else if(a==='close-panel'){
     panel='';
     mode='';

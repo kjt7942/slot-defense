@@ -69,6 +69,56 @@ export const GEAR = {
   abyss_seal: T('abyss', 'skill', '심연 군주의 인장', { atk:25, spd:12, skill:'hs_b', leech:6 }),
   void_sword: T('void', 'weapon', '공허왕의 대검', { atk:55, boss:25, tr:['pierce'], skill:'sw_a' }),
 };
+// 무기·갑옷·마법서·스킬서를 쓸 수 있는 병종. 장신구는 누구나 착용한다.
+const USERS = {
+  rusty_sword:'sw sh hs',
+  iron_axe:'sw sh',
+  hunter_dagger:'sw bw st',
+  long_pole:'sp hs',
+  leather_vest:'sw bw sp hs',
+  chain_mail:'sw sh sp hs',
+  padded_coat:'bw st sh',
+  wooden_shield:'sw sh',
+  ember_primer:'sw bw st',
+  ward_primer:'sh sp hs',
+  mend_primer:'sw sh st',
+  manual_bind:'bw st',
+  manual_brace:'sw sh sp hs',
+  maple_bow:'bw',
+  bark_armor:'sw sh sp',
+  bone_cleaver:'sw hs',
+  golem_plate:'sw sh',
+  tome_taunt:'sw sh',
+  magma_blade:'sw',
+  salamander_mail:'sw sp hs',
+  tome_flame:'st',
+  frost_spear:'sp hs',
+  yeti_fur:'bw sh sp hs',
+  scimitar:'sw hs',
+  tome_sand:'bw sp',
+  venom_fang:'sw bw',
+  hydra_hide:'bw sh sp hs',
+  thunder_pike:'sp hs',
+  eagle_cloak:'bw st hs',
+  tome_storm:'bw st',
+  crystal_staff:'st',
+  mirror_mail:'sw sh hs',
+  tome_light:'sh st',
+  demon_claw:'sw sp hs',
+  tome_frenzy:'sw hs',
+  void_edge:'sw bw sp',
+  fallen_wing:'bw st sp hs',
+  tome_execute:'sw sp hs',
+  dragon_scale:'sw sh sp hs',
+  ifrit_core:'st',
+  queen_scepter:'st',
+  giant_hammer:'sw sh hs',
+  basilisk_eye:'bw st',
+  abyss_seal:'sw sp hs',
+  void_sword:'sw',
+};
+for (const [id, list] of Object.entries(USERS)) GEAR[id].cls = list.split(' ');
+
 export const GEAR_IDS = Object.keys(GEAR);
 export const BAG_LIMIT = 99;
 
@@ -87,4 +137,35 @@ export function gearTotals(unit) {
     if (item.skill) total.skills.push(item.skill);
   }
   return total;
+}
+
+// 합성 프리즘은 재료 병종 중 하나라도 맞으면, 슬롯에서 나온 프리즘은 무엇이든 쓴다.
+export function fits(unit, id) {
+  const list = GEAR[id]?.cls;
+  if (!list) return !!GEAR[id];
+  if (unit.fused) return unit.fused.some(c => list.includes(c));
+  return unit.cls === 'pr' || list.includes(unit.cls);
+}
+export const misfits = s => s.army.some(u => Object.values(u.gear || {}).some(id => !fits(u, id)));
+
+const POWER = { treasure:3, rare:2, common:1 };
+const score = id => POWER[GEAR[id].grade] * 1000 +
+  ['atk','hp','spd','rng','boss','leech'].reduce((n, k) => n + (GEAR[id][k] || 0), 0) +
+  (GEAR[id].def || 0) * 4 + (GEAR[id].regen || 0) * 8;
+
+// 자동 장착: 빈 칸만 채운다. 출전 병사, 높은 별·레벨 순으로 가장 좋은 남은 장비를 준다.
+export function autoPlan(s) {
+  const left = Object.fromEntries(GEAR_IDS.map(id => [id, gearFree(s, id)]));
+  const units = [...s.army].sort((a, b) => Number(a.x === null) - Number(b.x === null) ||
+    (b.star || 0) - (a.star || 0) || b.lv - a.lv || a.id - b.id);
+  const ranked = [...GEAR_IDS].sort((a, b) => score(b) - score(a));
+  const plan = [];
+  for (const u of units) for (const slot of Object.keys(GEAR_SLOTS)) {
+    if (u.gear?.[slot]) continue;
+    const id = ranked.find(id => GEAR[id].slot === slot && left[id] > 0 && fits(u, id));
+    if (!id) continue;
+    left[id]--;
+    plan.push({ id: u.id, gear: id });
+  }
+  return plan;
 }
