@@ -93,4 +93,15 @@
   const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
 
-export { CLS, CLASSES, EVO, PRISM, FUSED_PRISM, PRISM_RECIPES, PRISM_KINDS, TRAITS, ENEMY_ABILITIES, ENEMIES, LINES };
+// rules 8: 전직마다 고유 스킬. 특성(tr)과 달리 흡수·합성으로 옮겨 가지 않는다(옛 저장 기록의 특성 목록을 바꾸지 않는다).
+const evoSkill = (icon, name, desc) => ({ icon, name, desc });
+const EVO_SKILLS = {
+  sw_a: evoSkill('execute', '처형', '체력 30% 아래 적에게 피해 +50%'), sw_b: evoSkill('frenzy', '광폭화', '체력 절반 아래면 공속 +30%'),
+  bw_a: evoSkill('sniper', '저격', '보스에게 피해 +30%'), bw_b: evoSkill('bind', '속박 화살', '맞은 적 이동 30% 감소'),
+  st_a: evoSkill('burn', '화상', '3초 동안 추가 피해'), st_b: evoSkill('bless', '축복', '치료한 아군 방어 +3'),
+  sh_a: evoSkill('oath', '수호 서약', '곁의 아군 피해 15% 감소'), sh_b: evoSkill('taunt', '도발', '주변 적이 자신을 공격'),
+  sp_a: evoSkill('brace', '저지', '빠른 적에게 피해 +50%'), sp_b: evoSkill('armorbreak', '갑옷 관통', '적 방어력 무시'),
+  hs_a: evoSkill('stun', '기절 돌격', '첫 공격 2배 · 1초 기절'), hs_b: evoSkill('chase', '추격', '처치하면 바로 다음 공격')
+};
+
+export { EVO_SKILLS, CLS, CLASSES, EVO, PRISM, FUSED_PRISM, PRISM_RECIPES, PRISM_KINDS, TRAITS, ENEMY_ABILITIES, ENEMIES, LINES };

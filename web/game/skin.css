@@ -655,3 +655,46 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 .skills.many li{gap:3px;padding:2px 3px}.skills.many li img{width:24px;height:24px}
 .skills.many li b{font-size:10px}.skills.many li span{font-size:8.5px}
 @media(max-height:350px){.app .unit-card.wide .basis{display:none}.skills.many li img{width:20px;height:20px}}
+.codex-skill{width:16px;height:16px;vertical-align:-3px;margin-right:2px}.codex-card em{font-style:normal;color:#ffd98a}
+
+/* 최종 보스 클리어 엔딩 */
+.app .shade.ending{position:fixed;inset:0;z-index:40;display:block;overflow:hidden;padding:0;background:#1a0d24 url('../img/ending/victory.webp') center/cover no-repeat;animation:endIn 1s ease both}
+.ending::after{content:'';position:absolute;inset:0;background:linear-gradient(#12081a55,transparent 35%,transparent 60%,#12081acc);pointer-events:none}
+.end-body{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;height:100%;padding:2vh 12px 10px;text-align:center;pointer-events:none}
+.end-trophy{position:relative;width:min(30vh,130px);aspect-ratio:1;animation:endPop .9s .3s cubic-bezier(.2,1.8,.4,1) both}
+.end-trophy img{position:relative;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 14px #000a)}
+.end-trophy span{position:absolute;inset:-55%;border-radius:50%;background:repeating-conic-gradient(#ffe8a066 0 8deg,transparent 8deg 22deg);-webkit-mask:radial-gradient(#000 20%,transparent 68%);mask:radial-gradient(#000 20%,transparent 68%);animation:endSpin 14s linear infinite}
+.app .ending h2{margin:0;font-size:min(15vh,66px);line-height:1.15;color:#ffe27a;text-shadow:0 3px 0 #8a3d00,0 0 22px #ffb300,0 6px 14px #000;animation:endPop .9s .7s cubic-bezier(.2,1.8,.4,1) both}
+.app .ending p{margin:2px 0;color:#fff;font-weight:900;text-shadow:0 2px 4px #000,0 0 8px #000;animation:endRise .7s 1.2s both}
+.end-sub{font-size:min(5.4vh,20px)}
+.app .ending .end-rewards{margin-top:auto;margin-right:0;padding:4px 14px;border:1px solid #e9c77a;border-radius:20px;background:#1b0d22d9;font-size:14px;animation-delay:1.7s}
+.end-actions{position:absolute;z-index:4;right:max(16px,env(safe-area-inset-right));bottom:12px;animation:endRise .6s 2.1s both}
+.app .end-actions .btn{min-width:130px;min-height:48px;font-size:16px}
+.end-confetti,.end-fireworks{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.end-confetti i{position:absolute;top:-14px;width:7px;height:12px;background:var(--c);animation:endFall var(--t) var(--d) linear infinite}
+.end-fireworks b{position:absolute;width:6px;height:6px;border-radius:50%;opacity:0;box-shadow:0 -46px #ffd75e,33px -33px #ff6b6b,46px 0 #7fe0ff,33px 33px #c58bff,0 46px #ffd75e,-33px 33px #8fe388,-46px 0 #ff9f4a,-33px -33px #7fe0ff,0 -24px #fff,24px 0 #fff,0 24px #fff,-24px 0 #fff;animation:endBurst 2.8s var(--d) ease-out infinite}
+@keyframes endIn{from{opacity:0}}
+@keyframes endPop{from{opacity:0;transform:scale(.2)}}
+@keyframes endRise{from{opacity:0;transform:translateY(18px)}}
+@keyframes endSpin{to{transform:rotate(1turn)}}
+@keyframes endFall{to{transform:translate3d(24px,110vh,0) rotate(900deg)}}
+@keyframes endBurst{0%{opacity:0;transform:scale(.1)}8%{opacity:1}45%{opacity:0;transform:scale(1.7)}100%{opacity:0;transform:scale(1.7)}}
+@media(prefers-reduced-motion:reduce){.end-confetti,.end-fireworks{display:none}.ending *{animation:none!important}}
+
+/* 새 게임 확인: 진행 막대처럼 보이지 않게 그림과 '사라지는 것' 카드로 보여 준다. */
+.confirm-note{margin:4px 0;text-align:center;word-break:keep-all}
+.reset{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:4px}
+.reset figure{margin:0}.reset figure img{display:block;width:100%;max-height:48vh;object-fit:cover;border:2px solid #e9c77a;border-radius:12px}
+.reset-info{display:flex;flex-direction:column;gap:6px;text-align:center;word-break:keep-all}
+.reset-info strong{font-size:min(5.4vh,19px);color:#ffe0a0}
+.reset-info ul{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0;padding:0;list-style:none}
+.reset-info li{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 1px;border:1px solid #b5525a;border-radius:9px;background:#0006;font-size:10px}
+.reset-info li img{width:min(9vh,34px);height:min(9vh,34px);object-fit:contain;filter:grayscale(.7) opacity(.75)}
+.reset-info li::after{content:'✕';position:absolute;top:1px;right:3px;font-size:13px;font-weight:900;color:#ff7b6e}
+.reset-info li b{font-size:12px;color:#fff}
+.app .reset-info p{margin:0;font-size:11px;color:#ffc7bd}.reset-info em{font-style:normal;font-weight:900;color:#ffe27a}
+/* 깃대가 받침대 구멍에 꽂히도록 가운데에 맞춘다(옛 규칙의 left 값이 남아 있었다). */
+.app .landmark:not(.portal) .flag{left:0;top:-8px}
+.unit-card .evo-skills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 3px;align-content:start}
+.unit-card .evo-skills li:first-child{grid-column:1/-1}
+@media(max-height:350px){.app .unit-card.wide{top:8px;max-height:calc(100% - 70px);z-index:12}}

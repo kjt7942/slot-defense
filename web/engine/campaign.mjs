@@ -1,4 +1,4 @@
-import { CLS } from './data.mjs';
+import { CLS, LINES } from './data.mjs';
 import { evaluateGrid, nudge, blast, WILD } from './slots.mjs';
 import { absorb, evolve, fuse, maxLevel, canStar } from './growth.mjs';
 import { fight } from './battle.mjs';
@@ -101,8 +101,8 @@ function terrainFor(s, c) {
   }
   return out;
 }
-function payout(s, cost = 0) {
-  const result = evaluateGrid(s.grid);
+function payout(s, cost = 0, only = null) {
+  const result = only ? only(evaluateGrid(s.grid)) : evaluateGrid(s.grid);
   const previous = s.lastWin;
   if (result.jack >= 0) addUnit(s, 'pr');
   for (const [index, line] of result.lines.entries()) {
@@ -113,11 +113,11 @@ function payout(s, cost = 0) {
     if (index === 0 && s.perks.includes('chain') && previous === cls) addUnit(s, cls);
     s.lastWin = cls;
   }
-  if (!result.lines.length && hasCore(s, 'mirror')) {
+  if (!only && !result.lines.length && hasCore(s, 'mirror')) {
     const counts = s.grid.map(symbol => s.grid.filter(value => value === symbol).length);
     if (counts.some(count => count >= 4)) s.gem++;
   }
-  if (!result.lines.length && s.perks.includes('refund') && !s.refunded) {
+  if (!only && !result.lines.length && s.perks.includes('refund') && !s.refunded) {
     s.gold += cost;
     s.refunded = true;
   }
@@ -125,8 +125,11 @@ function payout(s, cost = 0) {
 }
 function resolveGrid(s) {
   if (!s.pending) return;
+  settlePay(s, s.pendingCost);
+}
+function settlePay(s, cost, only = null) {
   const before = copy(s.army), gold = s.gold, gem = s.gem;
-  const result = payout(s, s.pendingCost);
+  const result = payout(s, cost, only);
   const previous = new Map(before.map(u => [u.id, u]));
   s.lastPayout = {
     grid: [...s.grid], lines: result.lines, jack: result.jack,
@@ -140,9 +143,19 @@ function resolveGrid(s) {
   s.pending = false;
   s.pendingCost = 0;
 }
+function nudgePaid(s, a) {
+  const old = s.grid, before = evaluateGrid(old);
+  s.grid = nudge(old, a.col, a.dir);
+  s.nudges--;
+  const changed = line => LINES[line.li].some(i => old[i] !== s.grid[i]);
+  settlePay(s, 0, result => ({
+    lines: result.lines.filter(changed),
+    jack: result.jack >= 0 && result.jack !== before.jack ? result.jack : -1
+  }));
+}
 // 캠페인마다 따로 이어지는 값. 병사·훈련·아이템·다이아·클리어 기록은 모든 전장이 함께 쓴다.
 const RUN_KEYS = ['wave','gold','castle','perks','offer','cores','coreOffer','attempts','replay','refunded','blastUsed',
-  'nudges','spins','discount','lastWin','grid','terrain','shop','bought','shopRefreshes','carried'];
+  'nudges','spins','fresh','discount','lastWin','grid','terrain','shop','bought','shopRefreshes','carried'];
 // rules 6: 전장을 끝내며 고른 코어는 다음에 들어가는 전장에서 효력을 낸다.
 function takeCarried(s) {
   const id = s.carryCore;
@@ -249,11 +262,14 @@ function apply(s,a) {
       s.grid = grid(s);
       s.pending = true;
       s.pendingCost = cost;
+      s.fresh = true;
       break;
     }
     case 'nudge':
-      if (!s.pending) throw new Error('no pending spin');
+      if (!s.pending && !(a.rules >= 8 && s.fresh)) throw new Error('no pending spin');
       if (s.nudges <= 0) throw new Error('no nudge');
+      // rules 8: 이미 받은 결과도 남은 넛지로 움직일 수 있고, 새로 맞은 줄만 추가로 지급한다.
+      if (!s.pending) { nudgePaid(s, a); break; }
       s.grid = nudge(s.grid, a.col, a.dir);
       s.nudges--;
       break;
@@ -321,6 +337,7 @@ function apply(s,a) {
     }
     case 'battle': {
       resolveGrid(s);
+      s.fresh = false;
       if (!placed(s).length) throw new Error('no deployed units');
       const result=fight({units:placed(s),enemies:waveEnemies(s,c,a.rules),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3, bigBodies:a.rules>=4, rules:a.rules,
         bonuses:{ atk:itemSum(s,'atk')+(hasCore(s,'banner')?12:0), hp:itemSum(s,'hp'),

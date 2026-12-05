@@ -1,6 +1,6 @@
 import { playReels } from './reels.mjs';
 import { createGame, act, save, replay, spinPrice, trainCost, shopRefreshCost } from '../engine/campaign.mjs';
-import { CLS, CLASSES, EVO, PRISM_RECIPES, LINES, TRAITS, ENEMIES } from '../engine/data.mjs';
+import { CLS, CLASSES, EVO, EVO_SKILLS, PRISM_RECIPES, LINES, TRAITS, ENEMIES } from '../engine/data.mjs';
 import { buildUnit } from '../engine/battle.mjs';
 import { evaluateGrid } from '../engine/slots.mjs';
 import { fusionKinds, absorb, maxLevel, canStar } from '../engine/growth.mjs';
@@ -150,7 +150,7 @@ function saveStatus() {
   if (!saveFailed) return '';
   return `<aside class="save-warning" role="status"><span>저장 실패 · ${lastSaved==='불러온 저장'?lastSaved+' 이후 미저장':lastSaved?'마지막 저장 '+lastSaved:'저장된 진행 없음'}</span><button data-act="retry-save">재시도</button>${state?'<button data-act="export-save">내보내기</button>':''}</aside>`;
 }
-function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);state=act(state,a);if(resolves)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.','no deployed units':'병사를 전장에 배치하세요.','invalid item':'이미 구매했거나 보유 한도에 도달했습니다.','invalid training':'최대 훈련 레벨입니다.'})[e.message]||e.message; return false; } }
+function action(a,quiet=false){ try { const resolves=state.pending&&['resolve','spin','battle','start'].includes(a.type);const paidNudge=a.type==='nudge'&&!state.pending;state=act(state,a);if(resolves||paidNudge)lastResult=state.lastPayout;notice=''; persist(); const sound={spin:'spin_start',nudge:'spin_stop',blast:'fire_boom',buy:'coin',train:'coin',shopRefresh:'coin',rerollCore:'coin',core:'relic',perk:'relic',evolve:'relic',fuse:'relic',absorb:'merge'}[a.type];if(sound&&!(quiet&&a.type==='nudge'))sfx(sound);if(!quiet&&resolves&&lastResult?.lines.length)sfx('merge'); return true; } catch(e){sfx('bad');notice=({gold:'골드가 부족합니다.','choose core':'코어를 먼저 선택하세요.','choose perk':'퍽을 먼저 선택하세요.',cost:'재화가 부족합니다.',gem:'다이아가 부족합니다.','invalid position':'이 칸에는 배치할 수 없습니다.','no pending spin':'먼저 스핀하세요.','no nudge':'넛지를 모두 사용했습니다.','blast used':'블라스트를 이미 사용했습니다.','cannot blast wild':'와일드는 제거할 수 없습니다.','maximum level':'이 병사는 더 흡수할 수 없습니다.','invalid evolution':'5레벨 병사만 전직할 수 있습니다.','invalid materials':'서로 다른 전직 8레벨 병사 세 명이 필요합니다.','invalid recipe':'합성할 수 없는 조합입니다.','no deployed units':'병사를 전장에 배치하세요.','invalid item':'이미 구매했거나 보유 한도에 도달했습니다.','invalid training':'최대 훈련 레벨입니다.'})[e.message]||e.message; return false; } }
 function fit(){ app.style.width='100vw';app.style.height='100dvh'; }
 addEventListener('resize',fit);
 // 웨이브 진행: 5웨이브 묶음의 점 4개와 보스(5·10웨이브) 해골.
@@ -204,9 +204,11 @@ function skillsOf(s){
   const unique=s.fused?UNIQUE[s.kind]:null;
   const list=[...new Set(s.tr)].filter(k=>k!==unique?.covers).map(k=>({icon:k,name:SKILLS[k][0],desc:k==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:SKILLS[k][1]}));
   if(longReach(s))list.push({icon:'reach',name:'긴 무기',desc:'옆 줄 적도 공격'});
-  return unique?[{...unique,special:true},...list]:list;
+  const evo=!s.fused&&s.evo?EVO_SKILLS[`${s.cls}_${s.evo}`]:null;
+  if(unique)return [{...unique,special:'전용'},...list];
+  return evo?[{...evo,special:'전직'},...list]:list;
 }
-const skillItems=s=>skillsOf(s).map(k=>`<li class="${k.special?'special':''}">${picture('skill/'+k.icon)}<div><b>${k.name}${k.special?'<i>전용</i>':''}</b><span>${k.desc}</span></div></li>`).join('')||'<li><div><span>보유 스킬 없음</span></div></li>';
+const skillItems=s=>skillsOf(s).map(k=>`<li class="${k.special?'special':''}">${picture('skill/'+k.icon)}<div><b>${k.name}${k.special?`<i>${k.special}</i>`:''}</b><span>${k.desc}</span></div></li>`).join('')||'<li><div><span>보유 스킬 없음</span></div></li>';
 const skillBox=s=>`<div class="skills ${skillsOf(s).length>6?'many':''}"><h4>보유 스킬</h4><ul>${skillItems(s)}</ul></div>`;
 function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||panel||state.offer||state.coreOffer)return '';
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
@@ -217,18 +219,25 @@ function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(stat
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
 function pendingText(){
   const payout=evaluateGrid(state.grid);
-  return payout.lines.length||payout.jack>=0?(state.nudges>0?'당첨! 받기 · 또는 넛지로 모양 바꾸기':'당첨! 받기를 누르세요'):'꽝 · 넛지·블라스트로 맞춰 보세요';
+  return payout.lines.length||payout.jack>=0?'당첨 확정 대기':'꽝 · 넛지·블라스트로 맞춰 보세요';
 }
 // 당첨이면 바로 받는다. 꽝은 넛지·블라스트가 남아 있는 동안 기다린다.
-// hold: 슬롯을 조작 중일 때는 넛지가 남은 당첨을 바로 받지 않고 기다린다.
-function settle(quiet=true,hold=false){if(!state.pending)return;const r=evaluateGrid(state.grid),won=r.lines.length||r.jack>=0;if(won?!(hold&&state.nudges>0):state.nudges<=0&&state.blastUsed)action({type:'resolve'},quiet);}
-function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=()=>[0,1,2].map(c=>`<button class="cab-arrow down c${c}" data-nudge="${c}:1" aria-label="${c+1}번 열 내리기" ${!spinning&&state.pending&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning==='spin'?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"><i class="lv-rod"></i><i class="lv-knob"></i></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows()}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button>${!spinning&&state.pending&&wins.length?'<button class="drawer-action confirm" data-act="claim">받기</button>':''}</div></aside>`;}
+// 당첨이면 바로 받는다. 꽝은 넛지·블라스트가 남아 있는 동안 기다린다.
+function settle(quiet=true){if(!state.pending)return;const r=evaluateGrid(state.grid);if(r.lines.length||r.jack>=0||(state.nudges<=0&&state.blastUsed))action({type:'resolve'},quiet);}
+function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=()=>[0,1,2].map(c=>`<button class="cab-arrow down c${c}" data-nudge="${c}:1" aria-label="${c+1}번 열 내리기" ${!spinning&&(state.pending||state.fresh)&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning==='spin'?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"><i class="lv-rod"></i><i class="lv-knob"></i></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows()}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button></div></aside>`;}
+function newGameWarning() {
+  const trained=Object.values(state.training).reduce((a,b)=>a+b,0),cleared=CAMPAIGNS.filter(c=>state.cleared[c.id]).length;
+  const lost=[['units/sw','병사',`${state.army.length}명`],['main/train','훈련',`${trained}단계`],['main/shop','아이템',`${state.items.length}개`],['main/gem','다이아',`${state.gem}`],['main/emblem','정복',`${cleared}곳`]];
+  return `<div class="reset"><figure>${picture('newgame/reset')}</figure><div class="reset-info"><strong>처음부터 다시 시작합니다</strong><ul aria-label="사라지는 것">${lost.map(([art,name,value])=>`<li>${picture(art)}<span>${name}</span><b>${value}</b></li>`).join('')}</ul><p>모두 사라지고 <em>가을 숲 1웨이브</em>로 돌아갑니다. 되돌릴 수 없어요.</p></div></div>`;
+}
 function campaignPanel() {
   if (confirmNew) {
     const recovery = confirmNew === 'backup';
     const title = recovery ? '이전 저장 복구' : '새 게임';
     const detail = recovery ? '이전 저장부터 이어서 플레이합니다. 읽을 수 없는 원본은 별도로 보관합니다.' : loadIssue ? '현재 원본을 별도로 보관하고 새 진행을 시작합니다.' : '현재 진행을 덮어쓰고 가을 숲 1웨이브부터 시작합니다.';
-    return dialog(title, `<p class="confirm-warning">${detail}</p>${saveFailed?'<p class="panel-feedback" role="status">저장하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요.</p>':''}<div class="close-row"><button class="btn" data-act="cancel-new">취소</button><button class="btn danger-go" data-act="confirm-new">${recovery?'이전 저장으로 복구':'진행 덮어쓰기'}</button></div>`, false);
+    // 새 게임은 되돌릴 수 없으므로 사라지는 것과 다시 시작하는 곳을 그림으로 보여 준다.
+    const body = !recovery && !loadIssue && state ? newGameWarning() : `<p class="confirm-note">${detail}</p>`;
+    return dialog(title, `${body}${saveFailed?'<p class="panel-feedback" role="status">저장하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요.</p>':''}<div class="close-row"><button class="btn" data-act="cancel-new">취소</button><button class="btn danger-go" data-act="confirm-new">${recovery?'이전 저장으로 복구':'모두 지우고 새로 시작'}</button></div>`, false);
   }
   const cards = CAMPAIGNS.map((c,i) => {
     const open = !loadIssue && (i===0 || state?.cleared[CAMPAIGNS[i-1].id]);
@@ -284,7 +293,7 @@ function fusionPanel() {
       const inherited=[...new Set(result.tr)];
       const omitted=[...new Set(chosen.flatMap(u=>[CLASSES[u.cls].trait,...(u.tr||[]),...EVO[u.cls][u.evo].tr]))].filter(t=>!inherited.includes(t)&&t!==PRISM_RECIPES[fuseKind].trait);
       const placement=result.x===null?'대기석':`${result.y+1}행 ${result.x+1}열`;
-      return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`,false);
+      return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명과 전직 고유 스킬이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`,false);
     }
   }
   const pageSize=6, order=[...candidates].sort((a,b)=>Number(fusion.includes(b.id))-Number(fusion.includes(a.id))||CLS.indexOf(a.cls)-CLS.indexOf(b.cls));
@@ -329,9 +338,9 @@ function panels() {
 }
 const symbolImg=v=>picture('ui/sym_'+(CLS[v]||'wild'));
 // 스핀·넛지: 상태를 먼저 확정해 저장하고, 상단 재화와 대기석은 릴이 다 멈춘 뒤에 갱신한다.
-function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle(true,true);render();return;}spinning=a.type==='spin'?'spin':'nudge';render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
+function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle();render();return;}spinning=a.type==='spin'?'spin':'nudge';render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
 const spin=a.type==='spin',cols=spin?[0,1,2]:[a.col],fillers=cols.map(c=>spin?[...Array.from({length:14+c*6},()=>symbolImg(Math.floor(Math.random()*7))),...[0,3,6].map(r=>symbolImg(old[c+r]))]:[symbolImg(old[c+6])]);
-playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle(true,true);render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
+playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle();render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
 // 실행 직후: 진행 중인 캠페인이 있으면 첫 화면을 건너뛰고 그 정비 화면으로 간다.
 export function enterLast() {
   if(view==='campaign'&&!loadIssue&&!confirmNew&&state?.campaign&&(state.wave<=10||state.coreOffer)){
@@ -434,7 +443,7 @@ function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:7})){render();return;}
+  if(!action({type:'battle',rules:8})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};
@@ -460,8 +469,17 @@ function finish(){
   render();
 }
 const canContinue = () => !state.offer && !state.coreOffer && state.wave<=10;
+// 전장의 최종 보스를 깼을 때의 엔딩. 색종이·불꽃은 CSS가 움직인다.
+function showEnding(){
+  const campaign=CAMPAIGNS.find(c=>c.id===state.campaign),all=CAMPAIGNS.every(c=>state.cleared[c.id]);
+  const confetti=Array.from({length:48},(_,i)=>`<i style="left:${(i*37)%100}%;--d:${(i%12)*.27}s;--t:${3+(i%5)*.5}s;--c:${['#ffd75e','#ff6b6b','#7fe0ff','#c58bff','#8fe388'][i%5]}"></i>`).join('');
+  const fireworks=[[12,22],[84,18],[24,52],[76,48],[50,12]].map(([x,y],i)=>`<b style="left:${x}%;top:${y}%;--d:${i*.55}s"></b>`).join('');
+  app.querySelector('.shade')?.remove();
+  app.insertAdjacentHTML('beforeend',`<div class="shade ending" role="dialog" aria-label="전장 클리어"><div class="end-fireworks" aria-hidden="true">${fireworks}</div><div class="end-confetti" aria-hidden="true">${confetti}</div><div class="end-body"><div class="end-trophy"><span></span>${picture('ending/trophy')}</div><h2>${all?'완전한 승리!':'전장 정복!'}</h2><p class="end-sub">${all?'모든 전장을 지켜냈습니다':`${campaign?.name||''}의 최종 보스를 물리쳤습니다`}</p><p class="end-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem}</p></div><div class="end-actions"><button class="btn primary" data-act="${state.coreOffer?'ending-next':'return'}">${state.coreOffer?'보상 고르기':'캠페인으로'}</button></div></div>`);
+}
 function showResult(){
   const result=sim.result, canGo=canContinue();
+  if(result.win&&state.wave>10&&!sim.endingDone){clearTimeout(autoTimer);showEnding();return;}
   const choice=state.offer||state.coreOffer;
   const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
   const status=reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${autoPlay&&choice?'자동 진행 일시 정지 · ':''}${reason}</p>`:'';
@@ -470,7 +488,7 @@ function showResult(){
   const damage=result.win?'':`<p class="outcome-rewards">${result.collapsed?'성이 무너졌습니다 · 1웨이브부터 다시 시작합니다 (병사·훈련·아이템 유지)':`누수 ${result.leaked} · 성 피해 ${harm} · 성 체력 ${sim.before.castle} → ${sim.castle}`}</p>`;
   const options=choice?`<div class="choices cards outcome-perks">${state.offer?perkCards():coreCards()}</div>`:'';
   app.querySelector('.shade')?.remove();
-  app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${damage}${status}${options}${feedback()}<div class="outcome-actions">${autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
+  app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${damage}${status}${options}${feedback()}<div class="outcome-actions">${state.wave>10?'':autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
   scheduleAuto();
 }
 function scheduleAuto(){
@@ -539,6 +557,7 @@ app.addEventListener('click',e=>{
   if(view==='result'){
     if(a==='return'){leaveResult();render();}
     else if(a==='next')nextWave();
+    else if(a==='ending-next'){sim.endingDone=true;showResult();}
     else if(d.perk||d.core||a==='reroll'){
       action(d.perk?{type:'perk',perk:d.perk}:d.core?{type:'core',core:d.core,rules:6}:{type:'rerollCore'});
       render();
@@ -632,11 +651,10 @@ app.addEventListener('click',e=>{
     return;
   }
   if(a==='roll'){reelAction({type:'spin'});return;}
-  if(a==='claim'){if(state.pending)action({type:'resolve'});render();return;}
   if(a==='blast'){mode=mode==='blast'?'':'blast';render();return;}
-  if(d.nudge){const [col,dir]=d.nudge.split(':').map(Number);reelAction({type:'nudge',col,dir});return;}
+  if(d.nudge){const [col,dir]=d.nudge.split(':').map(Number);reelAction({type:'nudge',col,dir,rules:8});return;}
   if(d.symbol!==undefined&&mode==='blast'){
-    if(action({type:'blast',index:Number(d.symbol)}))settle(true,true);
+    if(action({type:'blast',index:Number(d.symbol)}))settle();
     mode='';
     render();
     return;
