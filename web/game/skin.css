@@ -773,3 +773,4 @@ body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 /* 닫기는 모든 창에서 오른쪽 위 × */
 .app .dialog-x{display:block;position:sticky;top:0;z-index:5;flex:none;align-self:flex-end;width:36px;height:36px;min-height:36px;margin:0 0 -36px auto;padding:0;border:2px solid #e9c77a;border-radius:10px;background:linear-gradient(#d6483f,#a31f2b 55%,#701120);color:#fff;font-size:22px;line-height:1}
 .app .unit-card .card-head .dialog-x{position:static;align-self:flex-start;margin:0 0 0 auto}
+.outcome-status.countdown b{display:inline-block;min-width:1.4em;margin-right:6px;font-size:22px;color:#ffe98a;text-align:center;vertical-align:middle}

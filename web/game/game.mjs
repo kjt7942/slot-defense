@@ -518,7 +518,8 @@ function showResult(){
   if(result.win&&state.wave>10&&!sim.endingDone){clearTimeout(autoTimer);showEnding();return;}
   const choice=state.offer||state.coreOffer;
   const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
-  const status=reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${autoPlay&&choice?'자동 진행 일시 정지 · ':''}${reason}</p>`:'';
+  const counting=autoPicks();
+  const status=counting?`<p class="outcome-status go countdown" role="status"><b data-count>3</b> 고르지 않으면 아무거나 선택하고 넘어갑니다</p>`:reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${reason}</p>`:'';
   const rewards=result.collapsed?'':`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold-(result.bossReward?.gold||0)} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem-(result.bossReward?.gem||0)}</p>`;
   const harm=result.castleDamage??Math.min(sim.before.castle,result.leaked);
   const damage=result.win?'':`<p class="outcome-rewards">${result.collapsed?'성이 무너졌습니다 · 1웨이브부터 다시 시작합니다 (병사·훈련·아이템 유지)':`누수 ${result.leaked} · 성 피해 ${harm} · 성 체력 ${sim.before.castle} → ${sim.castle}`}</p>`;
@@ -529,9 +530,25 @@ function showResult(){
   app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${chest}${lootStrip(result.loot,picture)}${damage}${status}${options}${feedback()}<div class="outcome-actions">${state.wave>10?'':autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
   scheduleAuto();
 }
+const autoOn=()=>view==='result'&&autoPlay&&sim?.result.win&&state.wave<=10&&!saveFailed;
+// 자동 진행 중 퍽·코어 선택: 3초를 세고, 그동안 고르지 않으면 아무거나 고른다.
+const autoPicks=()=>autoOn()&&!!(state.offer||state.coreOffer);
+function countdown(left){
+  const label=app.querySelector('[data-count]');
+  if(label)label.textContent=left;
+  autoTimer=setTimeout(()=>{
+    if(!autoPicks())return;
+    if(left>1){countdown(left-1);return;}
+    const options=state.offer||state.coreOffer,pick=options[Math.floor(Math.random()*options.length)];
+    if(action(state.offer?{type:'perk',perk:pick}:{type:'core',core:pick,rules:6})&&!saveFailed)nextWave();
+    else render();
+  },1000);
+}
 function scheduleAuto(){
   clearTimeout(autoTimer);
-  if(view==='result'&&autoPlay&&sim?.result.win&&canContinue()&&!saveFailed&&document.querySelector('#settings').hidden)autoTimer=setTimeout(nextWave,1500);
+  if(!autoOn()||!document.querySelector('#settings').hidden)return;
+  if(autoPicks())countdown(3);
+  else if(canContinue())autoTimer=setTimeout(nextWave,1500);
 }
 function leaveResult(){
   clearTimeout(autoTimer);
