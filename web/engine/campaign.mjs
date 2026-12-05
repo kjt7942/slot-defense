@@ -142,18 +142,30 @@ function resolveGrid(s) {
 }
 // 캠페인마다 따로 이어지는 값. 병사·훈련·아이템·다이아·클리어 기록은 모든 전장이 함께 쓴다.
 const RUN_KEYS = ['wave','gold','castle','perks','offer','cores','coreOffer','attempts','replay','refunded','blastUsed',
-  'nudges','spins','discount','lastWin','grid','terrain','shop','bought','shopRefreshes'];
-function start(s, id, resume) {
+  'nudges','spins','discount','lastWin','grid','terrain','shop','bought','shopRefreshes','carried'];
+// rules 6: 전장을 끝내며 고른 코어는 다음에 들어가는 전장에서 효력을 낸다.
+function takeCarried(s) {
+  const id = s.carryCore;
+  if (!id || s.wave > 10) return;
+  delete s.carryCore;
+  if (hasCore(s, id)) return;
+  s.cores.push(id);
+  s.carried = [...(s.carried || []), id];
+  if (id === 'hourglass') s.nudges++;
+}
+function start(s, id, resume, rules = 0) {
   resolveGrid(s);
   const c = findCampaign(id);
   // resume이 없는 예전 저장 기록은 옛 규칙(항상 1웨이브)으로 재생한다.
   if (resume) {
     s.progress ||= {};
-    if (s.campaign && (s.wave <= 10 || s.coreOffer)) s.progress[s.campaign] = copy(Object.fromEntries(RUN_KEYS.map(k => [k, s[k]])));
+    if (s.campaign && (s.wave <= 10 || s.coreOffer)) s.progress[s.campaign] = copy(Object.fromEntries(RUN_KEYS.filter(k => s[k] !== undefined).map(k => [k, s[k]])));
     const saved = s.progress[id];
     delete s.progress[id];
+    delete s.carried;
     if (saved) {
       Object.assign(s, copy(saved), { campaign: id, lastBattle: null, pending: false, pendingCost: 0 });
+      if (rules >= 6) takeCarried(s);
       return;
     }
   }
@@ -168,6 +180,7 @@ function start(s, id, resume) {
     coreOffer: null, shopRefreshes: 0
   });
   rollShop(s);
+  if (rules >= 6) takeCarried(s);
 }
 export function createGame(seed = 1) {
   if (!Number.isInteger(seed)) throw new Error('integer seed required');
@@ -177,7 +190,7 @@ export function createGame(seed = 1) {
   for (const cls of ['sw','bw']) addUnit(s,cls);
   return s;
 }
-function waveEnemies(s,c) {
+function waveEnemies(s,c,rules = 0) {
   const wave = s.wave, count = 2 + Math.floor(wave * .6), out=[];
   for (let i = 0; i < count; i++) {
     const enemyIndex = (wave - 1 + i) % Math.min(c.normals.length, 2 + Math.floor(wave / 2));
@@ -191,8 +204,10 @@ function waveEnemies(s,c) {
   }
   if (wave === 5 || wave === 10) {
     const bossMultiplier = c.id === 'volcano' ? 3 : c.id === 'dungeon' ? 1.7 : 1;
+    // rules 6: 뒤로 전장이 더 늘어나므로 화산 최종 보스를 중간 단계 세기로 낮춘다.
+    const eased = rules >= 6 && c.id === 'volcano' && wave === 10;
     out.push({id:wave===5?c.mid:c.boss, y:wave%3,
-      hpScale:c.scale * .08 * bossMultiplier, atkScale:c.scale * .4 * bossMultiplier});
+      hpScale:c.scale * .08 * (eased ? 2.4 : bossMultiplier), atkScale:c.scale * .4 * (eased ? 2 : bossMultiplier)});
   }
   return out;
 }
@@ -203,7 +218,7 @@ function options(s,c) {
 }
 function apply(s,a) {
   if (!a || typeof a.type !== 'string') throw new Error('invalid action');
-  if (a.type === 'start') { start(s,a.campaign,a.resume); return; }
+  if (a.type === 'start') { start(s,a.campaign,a.resume,a.rules); return; }
   if (!s.campaign) throw new Error('start campaign first');
   const c = findCampaign(s.campaign);
   if (s.offer && a.type !== 'perk') throw new Error('choose perk');
@@ -283,6 +298,7 @@ function apply(s,a) {
       s.cores.push(a.core);
       if (a.core === 'hourglass') s.nudges++;
       s.coreOffer = null;
+      if (a.rules >= 6 && s.wave > 10) s.carryCore = a.core;
       break;
     }
     case 'rerollCore': {
@@ -306,7 +322,7 @@ function apply(s,a) {
     case 'battle': {
       resolveGrid(s);
       if (!placed(s).length) throw new Error('no deployed units');
-      const result=fight({units:placed(s),enemies:waveEnemies(s,c),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3, bigBodies:a.rules>=4, rules:a.rules,
+      const result=fight({units:placed(s),enemies:waveEnemies(s,c,a.rules),terrain:s.terrain,perks:s.perks, prismSkills:a.rules>=2, roam:a.rules>=3, bigBodies:a.rules>=4, rules:a.rules,
         bonuses:{ atk:itemSum(s,'atk')+(hasCore(s,'banner')?12:0), hp:itemSum(s,'hp'),
           def:itemSum(s,'def'), spd:itemSum(s,'spd'), training:s.training }});
       s.lastBattle=result; s.attempts++;
@@ -315,8 +331,21 @@ function apply(s,a) {
       const modifiedReward = reward * (1 + itemSum(s, 'bonus') / 100);
       s.gold += Math.floor(modifiedReward * factor * (result.win ? 1 : .5));
       if (!result.win) {
-        s.castle = Math.max(0, s.castle - result.leaked);
+        // rules 6: 보스 누수는 성 피해 3으로 제한하고, 성이 무너지면 1웨이브부터 다시 한다.
+        const harm = a.rules >= 6 && result.leaked >= 99 ? 3 : result.leaked;
+        if (a.rules >= 6) result.castleDamage = Math.min(s.castle, harm);
+        s.castle = Math.max(0, s.castle - harm);
+        if (!s.castle && a.rules >= 6) {
+          const carried = s.carried || [];
+          delete s.carried;
+          start(s, s.campaign);
+          for (const id of carried) { s.carryCore = id; takeCarried(s); }
+          result.collapsed = true;
+          s.lastBattle = result;
+          break;
+        }
         if (!s.castle) s.castle = 5;
+        if (a.rules >= 6) s.blastUsed = false;
         s.spins = 0;
         s.nudges = 1 + (hasCore(s, 'hourglass') ? 1 : 0);
         s.shopRefreshes = 0;

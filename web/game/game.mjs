@@ -192,7 +192,10 @@ const levelTag = u => `<em class="lv">Lv.${u.lv}${u.star?` ★${u.star}`:''}</em
 // 카드의 능력치는 전투 계산식 그대로(훈련 포함, 장비·코어 보너스 제외).
 const cardStat = u => buildUnit({...u,x:0,y:0},{training:state.training});
 const statList = s => `<dl class="stats"><div><dt>체력</dt><dd>${s.mhp}</dd></div><div><dt>공격</dt><dd>${s.atk}</dd></div><div><dt>방어</dt><dd>${s.def}</dd></div><div><dt>공격 간격</dt><dd>${((s.spd+1)/10).toFixed(1)}초</dd></div><div><dt>사거리</dt><dd>${(s.rng/100).toFixed(1)}칸</dd></div></dl>`;
-const traitList = s => `<ul class="traits">${[...new Set(s.tr)].map(t=>`<li>${t==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:TRAITS[t]}</li>`).join('')}</ul>`;
+// 설명은 전투 판정과 같게: 파이크·프리즘 기사는 긴 무기라 옆 줄에 닿고, 성녀는 줄에 상관없이 회복한다.
+const longReach = s => s.fused ? (s.kind||'knight')==='knight' : s.cls==='pr' || (s.cls==='sp'&&s.evo==='a');
+const traitText = (s,t) => t==='guard'?`방어력 +${s.tr.filter(x=>x==='guard').length*2}`:t==='heal'&&s.fused&&s.kind==='saint'?'앞뒤 3.4칸 안의 모든 아군을 회복':TRAITS[t];
+const traitList = s => `<ul class="traits">${[...[...new Set(s.tr)].map(t=>traitText(s,t)),...(longReach(s)?['긴 무기: 옆 줄 적도 공격']:[])].map(t=>`<li>${t}</li>`).join('')}</ul>`;
 function unitCard(){const u=state.army.find(u=>u.id===selected);if(!u||drawer||panel||state.offer||state.coreOffer)return '';
 const full=u.lv>=maxLevel(u),hint=full&&!canStar(u)?(canEvolve(u)?'전직하면 더 키울 수 있어요':'최대 성장'):'다른 병사를 끌어다 놓으면 흡수해요';
 const evo=canEvolve(u)?`<div class="evo">${['a','b'].map(v=>{const s=cardStat({...u,evo:v});return `<button class="btn" data-evolve="${v}"><span class="evo-head">${picture(`units/${u.cls}_${v}`)}<b>${EVO[u.cls][v].name}</b></span>${statList(s)}${traitList(s)}<small>전직하기</small></button>`;}).join('')}</div>`:'';
@@ -267,7 +270,7 @@ const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','p
 function panels() {
   if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160))));
   if(state.offer)return dialog('퍽 선택',`<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
-  if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
+  if(state.coreOffer)return dialog('코어 선택',`<p class="reward-note">${state.wave>10?'승리 보상입니다. 고른 코어는 다음에 들어가는 전장에서 쓰입니다.':'승리 보상입니다. 코어 하나를 고르면 계속할 수 있습니다.'}</p><div class="choices cards">${coreCards()}</div>${feedback()}<div class="close-row">${rerollButton()}</div>`,false);
   if(panel==='shop')return dialog('상점',`${balance()}<div class="choices cards shop-cards">${state.shop.map((id,i)=>{
     const status=itemStatus(id,i), item=ITEMS[id];
     return `<button class="btn" data-buy="${i}" ${status.blocked?'disabled':''}>${picture('item/'+id,'card-art')}<b>${item.name}</b><small>${item.d}<br>${status.blocked||`${picture('ui/ic_gold','price-icon')} ${item.g} · ${picture('ui/ic_gem','price-icon')} ${item.m}`}${status.count!==null?`<br>보유 ${status.count}/${ITEM_LIMIT}`:''}</small></button>`;
@@ -387,7 +390,7 @@ function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:5})){render();return;}
+  if(!action({type:'battle',rules:6})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};
@@ -418,8 +421,9 @@ function showResult(){
   const choice=state.offer||state.coreOffer;
   const reason=state.offer?'퍽을 하나 고르세요.':state.coreOffer?'코어 보상을 하나 고르세요.':state.wave>10?'전장 클리어!':!autoPlay?'':!result.win?'패배로 자동 진행을 멈췄어요.':saveFailed?'저장에 실패해 자동 진행을 멈췄어요.':'잠시 뒤 다음 웨이브를 시작합니다.';
   const status=reason?`<p class="outcome-status ${canGo&&autoPlay&&result.win&&!saveFailed?'go':'stop'}" role="status">${autoPlay&&choice?'자동 진행 일시 정지 · ':''}${reason}</p>`:'';
-  const rewards=`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem}</p>`;
-  const damage=result.win?'':`<p class="outcome-rewards">누수 ${result.leaked} · 성 피해 ${Math.min(sim.before.castle,result.leaked)} · 성 체력 ${sim.before.castle} → ${sim.castle}${result.leaked>=sim.before.castle?' (0에서 5로 회복)':''}</p>`;
+  const rewards=result.collapsed?'':`<p class="outcome-rewards">${picture('ui/ic_gold','price-icon')} 골드 +${sim.gold} · ${picture('ui/ic_gem','price-icon')} 다이아 +${sim.gem}</p>`;
+  const harm=result.castleDamage??Math.min(sim.before.castle,result.leaked);
+  const damage=result.win?'':`<p class="outcome-rewards">${result.collapsed?'성이 무너졌습니다 · 1웨이브부터 다시 시작합니다 (병사·훈련·아이템 유지)':`누수 ${result.leaked} · 성 피해 ${harm} · 성 체력 ${sim.before.castle} → ${sim.castle}`}</p>`;
   const options=choice?`<div class="choices cards outcome-perks">${state.offer?perkCards():coreCards()}</div>`:'';
   app.querySelector('.shade')?.remove();
   app.insertAdjacentHTML('beforeend',`<div class="shade"><div class="outcome ${choice?'choosing':''}" role="dialog" aria-label="전투 결과"><b>${result.win?'승리!':'패배'}</b>${rewards}${damage}${status}${options}${feedback()}<div class="outcome-actions">${autoControl()}${state.coreOffer?rerollButton():''}<button class="btn" data-act="return">${state.wave>10?(state.coreOffer?'나중에 선택':'캠페인'):'정비하기'}</button>${canGo?`<button class="btn primary" data-act="next">${result.win?'다음 웨이브':'다시 도전'}</button>`:''}</div></div></div>`);
@@ -492,7 +496,7 @@ app.addEventListener('click',e=>{
     if(a==='return'){leaveResult();render();}
     else if(a==='next')nextWave();
     else if(d.perk||d.core||a==='reroll'){
-      action(d.perk?{type:'perk',perk:d.perk}:d.core?{type:'core',core:d.core}:{type:'rerollCore'});
+      action(d.perk?{type:'perk',perk:d.perk}:d.core?{type:'core',core:d.core,rules:6}:{type:'rerollCore'});
       render();
     }
     return;
@@ -551,7 +555,7 @@ app.addEventListener('click',e=>{
     } else if(!loadIssue&&(d.start||a==='continue')){
       if(d.start){
         if(!state)state=createGame(Date.now()>>>0);
-        if(!action({type:'start',campaign:d.start,resume:true})){render();return;}
+        if(!action({type:'start',campaign:d.start,resume:true,rules:6})){render();return;}
       }
       view='prep';
       benchPage=0;
@@ -627,7 +631,7 @@ app.addEventListener('click',e=>{
     else if(notice==='골드가 부족합니다.')notice=`골드가 부족합니다. ${cost} 필요`;
   } else if(a==='refresh')action({type:'shopRefresh'});
   else if(d.perk)action({type:'perk',perk:d.perk});
-  else if(d.core){if(action({type:'core',core:d.core})&&state.wave>10)view='campaign';}
+  else if(d.core){if(action({type:'core',core:d.core,rules:6})&&state.wave>10)view='campaign';}
   else if(a==='reroll')action({type:'rerollCore'});
   else if(d.evolve)action({type:'evolve',id:selected,choice:d.evolve});
   else if(a==='fusion'){

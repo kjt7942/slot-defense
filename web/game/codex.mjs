@@ -8,7 +8,7 @@ export function codexBody(tab, page, asset, enemyScale) {
   let body;
   if (tab==='ally') {
     const c=CLS[page], base=CLASSES[c];
-    const evolutions=['a','b'].map(v=>art(`${c}_${v}`,EVO[c][v].name,[...new Set(EVO[c][v].tr)].map(t=>TRAITS[t]).join(' · ')||'원거리 공격')).join('');
+    const evolutions=['a','b'].map(v=>art(`${c}_${v}`,EVO[c][v].name,[...new Set(EVO[c][v].tr)].map(t=>TRAITS[t]).join(' · ')+(c==='sp'&&v==='a'?' · 긴 무기: 옆 줄 적도 공격':'')||'원거리 공격')).join('');
     body=selector(CLS.map(c=>CLASSES[c].name),'병종')+
       `<div class="codex-tree">${art(c,base.name,TRAITS[base.trait])}<em>Lv.5<br>전직 ➜</em><div>${evolutions}</div></div><p>일반 흡수는 기본·계승 특성을 전달합니다. 전직 특성은 프리즘 합성에서 계승 후보에 포함됩니다.</p>`;
   } else if (tab==='prism') {
@@ -23,7 +23,7 @@ export function codexBody(tab, page, asset, enemyScale) {
     const {campaign,ids}=pages[page];
     body=selector(pages.map(p=>p.label),'전장과 페이지')+`<div class="codex-grid">${ids.map(id=>{
       const e=ENEMIES[id], role=id===campaign.boss?' (보스)':id===campaign.mid?' (중간 보스)':'';
-      return art(id,e.name+role,`체력 ${e.hp} · 공격 ${e.atk} · 방어 ${e.def}${e.ability?'<br>'+ENEMY_ABILITIES[e.ability]:''}`,enemyScale(id));
+      return art(id,e.name+role,`체력 ${e.hp} · 공격 ${e.atk} · 방어 ${e.def}${e.ability?'<br>'+ENEMY_ABILITIES[e.ability]:''}${id==='d1'?'<br>뒷줄 아군을 노림 · 근접 판정':''}`,enemyScale(id));
     }).join('')}</div>`;
   }
   return tabs+`<div class="codex-body">${body}</div>`;

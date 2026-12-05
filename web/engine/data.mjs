@@ -25,7 +25,7 @@
       def: 3, rng: 4100, trait: "pierce", role: "ranged", hpMul: .72, atkMul: 1.8 },
     archmage: { ...FUSED_PRISM, name: "프리즘 대마도사", required: ["bw", "st"], description: "원거리 광역 마법 · 낮은 체력",
       def: 2, rng: 3500, spd: 11, trait: "splash", role: "magic", hpMul: .55, atkMul: .94 },
-    saint: { ...FUSED_PRISM, name: "프리즘 성녀", required: ["st", "sh"], description: "주변 부대 회복 · 원거리 지원",
+    saint: { ...FUSED_PRISM, name: "프리즘 성녀", required: ["st", "sh"], description: "앞뒤 3.4칸 아군 회복 · 원거리 지원",
       def: 4, rng: 2800, trait: "heal", role: "support", hpMul: .8, atkMul: .8 },
     guardian: { ...FUSED_PRISM, name: "프리즘 수호자", required: ["sh", "hs"], description: "높은 체력과 방어 · 전열 유지",
       def: 22, rng: 525, spd: 10, trait: "guard", role: "tank", hpMul: 1.37, atkMul: .85, move: 60 },
@@ -35,7 +35,7 @@
   const PRISM_KINDS = Object.keys(PRISM_RECIPES);
   const TRAITS = {
     crit: "4번째 공격마다 치명타(×2)", pierce: "뒤의 적도 함께 관통", guard: "방어력 +2", splash: "주변 적에게 범위 피해",
-    thorns: "맞을 때 반사 피해", swift: "공격 속도 +15%", aura: "아군을 천천히 회복", heal: "가장 다친 아군을 치료"
+    thorns: "맞을 때 반사 피해", swift: "공격 속도 +15%", aura: "아군을 천천히 회복", heal: "같은 줄·옆 줄에서 가장 다친 아군을 치료"
   };
   const E_ = (id, name, hp, atk, def, spd, rng, mv, leak, ability) =>
     ({ id, name, hp, atk, def, spd, rng, mv, leak, ...(ability ? { ability } : {}) });
