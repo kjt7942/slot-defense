@@ -412,29 +412,32 @@ main#settings{position:fixed;inset:0;z-index:50;display:grid;grid-template-colum
 .app .unit-card .evo .btn img{width:52px;height:52px}
 .app .unit-card>*{flex:none}
 @media (max-height:350px){.app .unit-card{gap:3px;padding:6px}.app .unit-card .evo .btn img{width:34px;height:34px}.app .unit-card .card-head img{width:34px;height:34px}.app .unit-card>.btn{min-height:28px}}
-.app .dialog .choices.cards:has([data-fusion-unit]){display:flex;flex-wrap:wrap;justify-content:center}
-.app .dialog .choices.cards [data-fusion-unit]{flex:0 0 80px}
 
-/* 프리즘 합성 */
+/* 프리즘 합성: 위에서 프리즘을 고르면 아래 재료가 자동으로 선택된다. */
 .fusion-content{display:grid;gap:4px}
-.fuse-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:center}
-.fuse-slots>span{padding:5px;border:1px dashed #986c5b;border-radius:7px;text-align:center;font-size:11px}
-.app .fuse-slots>.btn{min-height:34px;font-size:11px;padding:3px}
-.app .game-dialog .choices.fuse-picks{display:flex;align-items:stretch;gap:5px}
-.app .game-dialog .choices.recipes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
-.app .game-dialog .choices.fuse-picks .btn,.app .game-dialog .choices.recipes .btn{flex:1;max-width:130px;min-width:0;min-height:44px;padding:3px 2px;gap:1px;font-size:11px}
-.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:clamp(24px,9vh,40px);height:clamp(24px,9vh,40px);object-fit:contain}
-.app .game-dialog .fuse-picks>span{margin:auto;font-size:11px}
-.app .game-dialog .recipe:disabled{opacity:.78;filter:none}
-.app .game-dialog .recipes .ready{border-color:#fff;box-shadow:0 0 10px #9fe8ff}
+.app .game-dialog .choices.recipes,.app .game-dialog .choices.materials{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.app .game-dialog .choices.materials{grid-template-columns:repeat(6,minmax(0,1fr)) auto;min-height:70px}
+.app .game-dialog .choices.recipes .btn,.app .game-dialog .choices.materials .btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:44px;padding:3px 1px;font-size:11px;line-height:1.2;word-break:keep-all}
+.app .game-dialog .recipes img.card-art,.app .game-dialog .materials img.card-art{width:clamp(26px,10vh,42px);height:clamp(26px,10vh,42px);object-fit:contain}
+.app .game-dialog .recipe .need{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px}
+.recipe .need i{font-style:normal;white-space:nowrap}.recipe .need .has{color:#a8f0a0}.recipe .need .no{color:#ff9c8c}
+.recipe em{font-style:normal;font-size:10px;opacity:.85}
+.app .game-dialog .recipe:disabled{opacity:.5;filter:saturate(.35)}
+.app .game-dialog .recipes .ready{border-color:#9fe8ff;box-shadow:0 0 10px #9fe8ff}
+.app .game-dialog .recipe.ready em{color:#9fe8ff;font-weight:900;opacity:1}
+.app .game-dialog .choices .btn.picked{background:linear-gradient(#e8a52c,#a4610f);border-color:#fff;box-shadow:0 0 0 2px #ffe08a}
+.app .game-dialog .recipe.picked em,.app .game-dialog .recipe.picked .need i{color:#fff}
+.app .game-dialog .material:disabled{opacity:.7}
+.material .tag{position:absolute;left:2px;top:2px;padding:0 3px;border-radius:4px;background:#1d6d8c;font-size:9px}
+.material .check{position:absolute;right:3px;top:1px;font-size:15px;font-weight:900;color:#fff}
+.app .game-dialog .fusion-content>p{margin:0;font-size:12px}
+.app .game-dialog:has(.fusion-content){padding-block:7px}
+.app .game-dialog:has(.fusion-content) h2{margin:0 0 3px}
+.app .game-dialog:has(.fusion-content) .close-row{margin-top:5px}
 .fuse-result{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left}
 .fuse-result img{width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 0 10px #9fe8ff)}
 .fuse-result p{margin:4px 0;font-size:12px}.fuse-result .warn{color:#ffb4a0}
 .app .tile .unit.fused,.app .actor-ally:has(.unit) .unit.fused{filter:drop-shadow(0 0 5px #9fe8ff)}
-@media(max-height:350px){
-  .app .fusion-content .compact-nav .btn{min-height:34px}
-}
-
 /* 레벨 표시와 카드 능력 설명 */
 .app .tile .lv,.app .actor-ally .lv{position:absolute;z-index:3;left:50%;bottom:0;translate:-50% 0;padding:0 5px;border:1px solid #d99a3d;border-radius:7px;background:#1c0c16e6;color:#fff3b0;font:900 10px/14px sans-serif;white-space:nowrap;pointer-events:none}
 .app .actor-ally .lv{bottom:-6px}
@@ -605,15 +608,6 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 #settings-save .save-warning button{min-height:36px;padding:0 8px;border-color:#e29583;background:#7b3445;color:#fff4df}
 body:has(#settings:not([hidden])) .save-indicator{visibility:hidden}
 
-.app .game-dialog:has(.fusion-content){padding-block:7px}
-.app .game-dialog:has(.fusion-content) h2{margin:0 0 3px}
-.app .game-dialog .fusion-content>p{margin:0}
-.app .game-dialog .fuse-picks .btn[data-fusion-unit]{flex-direction:row;justify-content:center;gap:4px}
-.app .game-dialog .fuse-picks img.card-art,.app .game-dialog .recipes img.card-art{width:27px;height:27px}
-.app .game-dialog:has(.fusion-content) .close-row{margin-top:5px}
-.fuse-candidate-label{min-width:0;word-break:keep-all}
-.app .fuse-candidate-label b{font-size:11px}
-.app .game-dialog .fuse-candidate-label small{font-size:10px}
 @media(max-height:350px){
   .app .unit-card{top:51px;max-height:calc(100% - 120px)}
   .app .unit-card.wide{gap:1px;padding:3px 5px}

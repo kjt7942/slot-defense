@@ -28,7 +28,7 @@ function enemySize(id){const target=id==='d1'?34:['b1','b2','x3k'].includes(id)?
 const perkNames = {bush:['수풀 엄폐','수풀에서 원거리 피해 감소'],trapImmune:['함정 무효','아군 함정 피해 무효'],trapEnemies:['역이용','함정이 적도 공격'],lavaImmune:['화염 면역','용암 피해 무효'],lavaAttack:['화염 강화','용암 위 공격력 증가'],chain:['연쇄 당첨','이전과 같은 당첨 시 추가 소환'],refund:['첫 꽝 환급','첫 꽝의 스핀 비용 환급'],absorbDiscount:['흡수 할인','흡수 후 다음 스핀 할인']};
 const stageBoss = {forest:'b1',dungeon:'b2',volcano:'x3k'};
 const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/key',lavaImmune:'item/hood',lavaAttack:'item/charm_fire',chain:'item/dice_pair',refund:'item/purse',absorbDiscount:'item/tome'};
-let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionClass = '', fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
+let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', fusionRecipe = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
 const savedSpeed=()=>{try{const v=Number(localStorage.getItem('slot-defense.speed'));return v===2||v===4?v:1;}catch{return 1;}};
 let battleSpeed=savedSpeed();
@@ -205,11 +205,12 @@ function payoutText(p){if(!p)return '';const names=ids=>ids.map(u=>unitName(stat
 // 아직 받지 않은 이번 결과. 다시 돌리거나 닫거나 전투를 시작하면 자동으로 받는다.
 function pendingText(){
   const payout=evaluateGrid(state.grid);
-  return payout.lines.length||payout.jack>=0?'당첨 확정 대기':'꽝 · 넛지·블라스트로 맞춰 보세요';
+  return payout.lines.length||payout.jack>=0?(state.nudges>0?'당첨! 받기 · 또는 넛지로 모양 바꾸기':'당첨! 받기를 누르세요'):'꽝 · 넛지·블라스트로 맞춰 보세요';
 }
 // 당첨이면 바로 받는다. 꽝은 넛지·블라스트가 남아 있는 동안 기다린다.
-function settle(quiet=true){if(!state.pending)return;const r=evaluateGrid(state.grid);if(r.lines.length||r.jack>=0||(state.nudges<=0&&state.blastUsed))action({type:'resolve'},quiet);}
-function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=()=>[0,1,2].map(c=>`<button class="cab-arrow down c${c}" data-nudge="${c}:1" aria-label="${c+1}번 열 내리기" ${!spinning&&state.pending&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning==='spin'?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"><i class="lv-rod"></i><i class="lv-knob"></i></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows()}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button></div></aside>`;}
+// hold: 슬롯을 조작 중일 때는 넛지가 남은 당첨을 바로 받지 않고 기다린다.
+function settle(quiet=true,hold=false){if(!state.pending)return;const r=evaluateGrid(state.grid),won=r.lines.length||r.jack>=0;if(won?!(hold&&state.nudges>0):state.nudges<=0&&state.blastUsed)action({type:'resolve'},quiet);}
+function spinDrawer(){let wins=[];if(spinning){}else if(state.pending)wins=evaluateGrid(state.grid).lines.flatMap(l=>LINES[l.li]);else if(lastResult&&state.grid.every((v,i)=>v===lastResult.grid[i]))wins=lastResult.lines.flatMap(l=>LINES[l.li]);const info=state.pending?pendingText():lastResult?`결과: ${payoutText(lastResult)}`:state.spins===0?'새 웨이브 · 스핀으로 시작하세요':'스핀으로 병사를 소환하세요';const hint=spinning?'두구두구…':mode==='blast'?'제거할 심볼을 누르세요':notice||info;const arrows=()=>[0,1,2].map(c=>`<button class="cab-arrow down c${c}" data-nudge="${c}:1" aria-label="${c+1}번 열 내리기" ${!spinning&&state.pending&&state.nudges>0?'':'disabled'}></button>`).join('');return `<aside class="drawer" aria-label="병사 뽑기"><div class="cab ${wins.length?'won':''}">${wins.length?'<strong class="cab-win">당첨!</strong>':''}<span class="cab-badge left">넛지 ${state.nudges}</span><span class="cab-badge right">스핀 ${spinPrice(state)}</span><button class="cab-lever ${spinning==='spin'?'pulled':''}" data-act="roll" aria-label="레버 당겨 스핀 · ${spinPrice(state)}"><i class="lv-rod"></i><i class="lv-knob"></i></button><div class="drawer-reels">${state.grid.map((v,i)=>`<button class="drawer-symbol ${wins.includes(i)?'win':''}" data-symbol="${i}" aria-label="${i+1}번 심볼">${state.spins===0&&!state.pending?'?':picture('ui/sym_'+(CLS[v]||'wild'))}</button>`).join('')}</div>${arrows()}<div class="drawer-result" role="status">${hint}</div></div><div class="drawer-rail"><button class="drawer-close" data-act="close-drawer" aria-label="닫기">×</button><button class="drawer-action ${mode==='blast'?'on':''}" data-act="blast" ${!spinning&&state.pending&&!state.blastUsed?'':'disabled'}>블라<br>스트</button>${!spinning&&state.pending&&wins.length?'<button class="drawer-action confirm" data-act="claim">받기</button>':''}</div></aside>`;}
 function campaignPanel() {
   if (confirmNew) {
     const recovery = confirmNew === 'backup';
@@ -232,6 +233,31 @@ function dialog(title,contents,close=true){
   return `<div class="shade"><div class="game-dialog" role="dialog" aria-label="${title}"><h2>${title}</h2>${contents}${close?'<div class="close-row"><button class="btn" data-act="close-panel">닫기</button></div>':''}</div></div>`;
 }
 // 프리즘 합성: 재료 선택 → 종류 선택 → 결과 미리보기 → 확정. 되돌릴 수 없으므로 확정 단계를 둔다.
+// 프리즘별로 지금 만들 수 있는지와 그 이유.
+function recipeState(kind){
+  const pool=state.army.filter(canFuse),have=c=>pool.some(u=>u.cls===c),required=PRISM_RECIPES[kind].required;
+  const full=state.army.filter(u=>u.fused).length>=3,missing=!required.every(have),third=new Set(pool.map(u=>u.cls)).size<3;
+  const label=owned(kind)?'보유 중':full?'보유 한도':missing?'재료 부족':third?'다른 병종 1명 필요':'합성 가능';
+  return {have,label,ok:label==='합성 가능'};
+}
+// 별이 적고 대기석에 있는 병사부터 재료로 고른다. 전장에 있는 재료가 있으면 그 자리를 이어받도록 맨 앞에 둔다.
+function autoMaterials(kind){
+  const pool=state.army.filter(canFuse).sort((a,b)=>(a.star||0)-(b.star||0)||Number(a.x!==null)-Number(b.x!==null));
+  const required=PRISM_RECIPES[kind].required,picked=required.map(c=>pool.find(u=>u.cls===c));
+  picked.push(pool.find(u=>!required.includes(u.cls)));
+  return picked.filter(Boolean).sort((a,b)=>Number(a.x===null)-Number(b.x===null)).map(u=>u.id);
+}
+function pickRecipe(kind){fusionRecipe=kind;fusion=kind?autoMaterials(kind):[];fusionPage=0;}
+// 같은 병종을 누르면 교체하고, 새 병종은 필수가 아닌 자리에 넣는다.
+function toggleMaterial(id){
+  if(fusion.includes(id)){fusion=fusion.filter(x=>x!==id);return;}
+  const find=v=>state.army.find(u=>u.id===v),cls=find(id).cls,required=PRISM_RECIPES[fusionRecipe].required;
+  const same=fusion.findIndex(v=>find(v).cls===cls);
+  if(same>=0){fusion=fusion.map((v,i)=>i===same?id:v);return;}
+  if(fusion.length<3){fusion=[...fusion,id];return;}
+  const spare=fusion.findIndex(v=>!required.includes(find(v).cls));
+  if(spare>=0)fusion=fusion.map((v,i)=>i===spare?id:v);
+}
 function fusionPanel() {
   const candidates=state.army.filter(canFuse);
   const chosen=fusion.map(id=>candidates.find(u=>u.id===id)).filter(Boolean);
@@ -249,18 +275,24 @@ function fusionPanel() {
       return dialog('합성 결과',`<div class="fuse-result">${picture(prismArt(fuseKind))}<div><b>${unitName(result)} Lv.${result.lv} ${stars(result)}</b><p>체력 ${stat.mhp} · 공격 ${stat.atk} · 방어 ${stat.def} (훈련 포함 · 아이템·코어 제외)</p><p>${PRISM_RECIPES[fuseKind].description}</p><p>계승 특성 · ${inherited.map(t=>TRAITS[t]).join(' · ')||'없음'}<br>사라지는 특성 · ${omitted.map(t=>TRAITS[t]).join(' · ')||'없음'}</p><p>첫 재료의 위치 유지 · ${placement}</p><p class="warn">재료 ${chosen.map(unitName).join(' · ')} 3명이 사라집니다.</p></div></div><div class="close-row"><button class="btn" data-act="fuse-back">뒤로</button><button class="btn danger-go" data-fuse="${fuseKind}">합성하기</button></div>`,false);
     }
   }
-  const candidateClasses=CLS.filter(c=>candidates.some(u=>u.cls===c));
-  if (!candidateClasses.includes(fusionClass)) fusionClass=candidateClasses[0]||'';
-  const available=candidates.filter(u=>u.cls===fusionClass&&!fusion.includes(u.id));
-  const pageSize=4, pages=Math.max(1,Math.ceil(available.length/pageSize));
+  const pageSize=6, order=[...candidates].sort((a,b)=>Number(fusion.includes(b.id))-Number(fusion.includes(a.id))||CLS.indexOf(a.cls)-CLS.indexOf(b.cls));
+  // 선택을 바꿔도 카드 자리가 움직이지 않도록 병종 순서를 유지하고, 필수 병종만 앞으로 모은다.
+  const required=PRISM_RECIPES[fusionRecipe]?.required||[];
+  order.sort((a,b)=>Number(required.includes(b.cls))-Number(required.includes(a.cls))||CLS.indexOf(a.cls)-CLS.indexOf(b.cls)||a.id-b.id);
+  const pages=Math.max(1,Math.ceil(order.length/pageSize));
   fusionPage=Math.min(fusionPage,pages-1);
-  const picks=available.slice(fusionPage*pageSize,(fusionPage+1)*pageSize).map(u=>`<button class="btn" data-fusion-unit="${u.id}" ${full||fusion.length>=3||classes.includes(u.cls)?'disabled':''}>${picture('units/'+unitKey(u),'card-art')}<span class="fuse-candidate-label"><b>${unitName(u)}</b><small>${u.x===null?'대기석':`${u.y+1}행 ${u.x+1}열`} ${stars(u)}</small></span></button>`).join('');
-  const guide=full?'합성 프리즘은 3명까지 보유할 수 있어요.':chosen.length===3&&!kinds.length?'이 조합은 합성할 수 없어요. 필수 병종을 확인하세요.':'서로 다른 병종의 전직 Lv.8 병사 3명을 고르세요.';
-  const recipeEntries=Object.entries(PRISM_RECIPES).sort(([a],[b])=>Number(kinds.includes(b)&&!owned(b))-Number(kinds.includes(a)&&!owned(a)));
-  const recipes=recipeEntries.map(([k,r])=>{const ok=kinds.includes(k)&&!owned(k)&&!full;return `<button class="btn recipe ${ok?'ready':''}" ${ok?`data-fuse-kind="${k}"`:'disabled'}>${picture(prismArt(k),'card-art')}<b>${r.name}</b><small>${r.required.map(CLASS_NAME).join(' + ')}${owned(k)||ok?`<br>${owned(k)?'보유 중':'합성 가능'}`:''}</small></button>`;}).join('');
-  const slots=Array.from({length:3},(_,i)=>chosen[i]?`<button class="btn selected" data-fusion-unit="${chosen[i].id}" aria-label="${unitName(chosen[i])} 선택 해제">${unitName(chosen[i])} ×</button>`:`<span>재료 ${i+1}</span>`).join('');
-  const filters=candidateClasses.map(c=>`<button class="btn ${fusionClass===c?'primary':''}" data-fusion-class="${c}" aria-pressed="${fusionClass===c}">${CLASS_NAME(c)}</button>`).join('');
-  return dialog('프리즘 합성',`<div class="fusion-content"><p>${guide}</p><div class="fuse-slots">${slots}</div>${chosen.length===3||full?'':filters?`<div class="compact-nav">${filters}</div><div class="choices fuse-picks">${picks||'<span>이 병종의 재료를 골랐어요.</span>'}${pages>1?`<button class="btn" data-act="fuse-page" aria-label="다음 재료 페이지">${fusionPage+1}/${pages} ›</button>`:''}</div>`:'<p>전직 Lv.8 병사를 키워 합성 재료를 모으세요.</p>'}<div class="choices recipes" aria-label="프리즘 조합표">${recipes}</div></div>`);
+  const recipes=Object.entries(PRISM_RECIPES).sort(([a],[b])=>Number(recipeState(b).ok)-Number(recipeState(a).ok)).map(([k,r])=>{
+    const s=recipeState(k);
+    const need=r.required.map(c=>`<i class="${s.have(c)?'has':'no'}">${s.have(c)?'✓':'✗'}${CLASS_NAME(c)}</i>`).join('');
+    return `<button class="btn recipe ${s.ok?'ready':''} ${fusionRecipe===k?'picked':''}" ${s.ok?`data-recipe="${k}"`:'disabled'} aria-pressed="${fusionRecipe===k}">${picture(prismArt(k),'card-art')}<b>${r.name}</b><small class="need">${need}</small><em>${s.label}</em></button>`;
+  }).join('');
+  const picks=order.slice(fusionPage*pageSize,(fusionPage+1)*pageSize).map(u=>{
+    const on=fusion.includes(u.id);
+    return `<button class="btn material ${on?'picked':''}" data-fusion-unit="${u.id}" aria-pressed="${on}" ${fusionRecipe?'':'disabled'}>${picture('units/'+unitKey(u),'card-art')}<b>${unitName(u)}</b><small>${u.x===null?'대기석':`${u.y+1}행 ${u.x+1}열`} ${stars(u)}</small>${required.includes(u.cls)?'<span class="tag">필수</span>':''}${on?'<span class="check">✓</span>':''}</button>`;
+  }).join('');
+  const ready=chosen.length===3&&kinds.includes(fusionRecipe);
+  const guide=full?'합성 프리즘은 3명까지 보유할 수 있어요.':!candidates.length?'전직 Lv.8 병사를 키워 합성 재료를 모으세요.':!fusionRecipe?'지금 만들 수 있는 프리즘이 없어요. ✗ 표시된 병종을 전직 Lv.8로 키우세요.':ready?'재료를 골라 뒀어요. 카드를 눌러 바꿀 수 있어요.':'필수 병종을 포함해 서로 다른 병종 3명을 고르세요.';
+  return dialog('프리즘 합성',`<div class="fusion-content"><div class="choices recipes" aria-label="프리즘 조합표">${recipes}</div><p>${guide}</p><div class="choices materials" aria-label="합성 재료">${picks}${pages>1?`<button class="btn" data-act="fuse-page" aria-label="다음 재료 페이지">${fusionPage+1}/${pages} ›</button>`:''}</div></div><div class="close-row"><button class="btn" data-act="close-panel">닫기</button><button class="btn primary" data-fuse-kind="${fusionRecipe}" ${ready?'':'disabled'}>합성 미리보기 ${chosen.length}/3</button></div>`,false);
 }
 const feedback = () => notice ? `<p class="panel-feedback" role="status">${notice}</p>` : '';
 const perkCards = () => state.offer.map(p=>`<button class="btn" data-perk="${p}">${picture(perkArt[p],'card-art')}<b>${perkNames[p][0]}</b><small>${perkNames[p][1]}</small></button>`).join('');
@@ -285,9 +317,9 @@ function panels() {
 }
 const symbolImg=v=>picture('ui/sym_'+(CLS[v]||'wild'));
 // 스핀·넛지: 상태를 먼저 확정해 저장하고, 상단 재화와 대기석은 릴이 다 멈춘 뒤에 갱신한다.
-function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle();render();return;}spinning=a.type==='spin'?'spin':'nudge';render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
+function reelAction(a){const hud=app.querySelector('.hud'),foot=app.querySelector('.foot'),old=state.grid.slice();if(!action(a,true)){render();return;}mode='';if(matchMedia('(prefers-reduced-motion:reduce)').matches){settle(true,true);render();return;}spinning=a.type==='spin'?'spin':'nudge';render();app.querySelector('.hud').replaceWith(hud);hud.querySelector('.counter.gold b').textContent=state.gold;app.querySelector('.foot').replaceWith(foot);
 const spin=a.type==='spin',cols=spin?[0,1,2]:[a.col],fillers=cols.map(c=>spin?[...Array.from({length:14+c*6},()=>symbolImg(Math.floor(Math.random()*7))),...[0,3,6].map(r=>symbolImg(old[c+r]))]:[symbolImg(old[c+6])]);
-playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle();render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
+playReels(app.querySelector('.drawer-reels'),cols,state.grid.map(symbolImg),fillers,spin?[1000,1450,1950]:[320],()=>sfx('spin_stop'),()=>{spinning=false;settle(true,true);render();if(app.querySelector('.drawer-symbol.win'))sfx('merge');});}
 // 실행 직후: 진행 중인 캠페인이 있으면 첫 화면을 건너뛰고 그 정비 화면으로 간다.
 export function enterLast() {
   if(view==='campaign'&&!loadIssue&&!confirmNew&&state?.campaign&&(state.wave<=10||state.coreOffer)){
@@ -588,10 +620,11 @@ app.addEventListener('click',e=>{
     return;
   }
   if(a==='roll'){reelAction({type:'spin'});return;}
+  if(a==='claim'){if(state.pending)action({type:'resolve'});render();return;}
   if(a==='blast'){mode=mode==='blast'?'':'blast';render();return;}
   if(d.nudge){const [col,dir]=d.nudge.split(':').map(Number);reelAction({type:'nudge',col,dir});return;}
   if(d.symbol!==undefined&&mode==='blast'){
-    if(action({type:'blast',index:Number(d.symbol)}))settle();
+    if(action({type:'blast',index:Number(d.symbol)}))settle(true,true);
     mode='';
     render();
     return;
@@ -636,26 +669,17 @@ app.addEventListener('click',e=>{
   else if(d.evolve)action({type:'evolve',id:selected,choice:d.evolve});
   else if(a==='fusion'){
     panel='fusion';
-    fusion=[];
     fuseKind='';
-    fusionClass='';
-    fusionPage=0;
-  } else if(d.fusionClass){
-    fusionClass=d.fusionClass;
-    fusionPage=0;
+    const open=Object.keys(PRISM_RECIPES).filter(k=>recipeState(k).ok),own=state.army.find(u=>u.id===selected)?.cls;
+    pickRecipe(open.find(k=>PRISM_RECIPES[k].required.includes(own))||open[0]||'');
+  } else if(d.recipe){
+    pickRecipe(d.recipe);
   } else if(a==='fuse-page'){
-    const count=state.army.filter(u=>canFuse(u)&&u.cls===fusionClass&&!fusion.includes(u.id)).length;
-    fusionPage=(fusionPage+1)%Math.ceil(count/4);
+    fusionPage=(fusionPage+1)%Math.ceil(state.army.filter(canFuse).length/6);
   } else if(d.fuseKind)fuseKind=d.fuseKind;
   else if(a==='fuse-back')fuseKind='';
   else if(d.fusionUnit){
-    const id=Number(d.fusionUnit);
-    fusion=fusion.includes(id)?fusion.filter(x=>x!==id):fusion.length<3?[...fusion,id]:fusion;
-    if(!fusion.includes(id))fusionPage=0;
-    else {
-      const available=CLS.find(c=>state.army.some(u=>u.cls===c&&canFuse(u))&&!fusion.some(v=>state.army.find(u=>u.id===v)?.cls===c));
-      if(available){fusionClass=available;fusionPage=0;}
-    }
+    toggleMaterial(Number(d.fusionUnit));
   } else if(d.fuse&&action({type:'fuse',ids:fusion,kind:d.fuse})){
     panel='';
     const unit=last(state.army);
