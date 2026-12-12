@@ -120,7 +120,7 @@
 .dn{position:absolute;z-index:210;font-size:15px;font-weight:900;color:#ffe18a;text-shadow:0 2px 3px #000,0 0 3px #000;white-space:nowrap;animation:dn var(--fx-time) ease-out both}
 .dn.big{font-size:21px;color:#fff3c0}.dn.foe{color:#ff9999}
 @keyframes dn{0%{opacity:0;transform:translate(-50%,6px) scale(.6)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-34px) scale(1)}}
-@media(prefers-reduced-motion:reduce){.s3-fx{animation:none!important;opacity:.38}.s3-projectile,.dn{visibility:hidden}.field.s3-impact-shake{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.s3-fx{animation:none!important;opacity:.38}.s3-projectile{visibility:hidden}.dn{animation:none;transform:translate(-50%,-12px)}.field.s3-impact-shake{animation:none!important}}
 
 .dn.blocked{font-size:11px;color:#e1f7ff;background:#16374ed9;border:1px solid #9fe5ff;border-radius:8px;padding:1px 4px}
 .s3-projectile.boss-fireball{filter:drop-shadow(0 0 9px #ff8d32) drop-shadow(0 0 4px #fff0aa)}
@@ -130,3 +130,13 @@
 .boss-strike.area{background:radial-gradient(ellipse,#fff3a7aa,#f34e22a8 48%,#93254899 74%);border-radius:18%;box-shadow:0 0 17px #ff6225,inset 0 0 17px #ffbf63}
 @keyframes boss-impact{0%{opacity:1;scale:1 .48}25%{opacity:.93;scale:1 1}100%{opacity:0;scale:1 1}}
 @media(prefers-reduced-motion:reduce){.boss-strike{animation:none;opacity:.55}}
+
+/* 짧고 선명한 타격 및 처치 표식: 추가 DOM 없이 의사 요소를 재사용한다. */
+.s3-fx.foe-hit.defeat{background:radial-gradient(circle,#fff9c5 0 8%,#ffb450 14%,#ef5337 28%,transparent 58%);animation-name:s3-defeat}
+.s3-fx.foe-hit.defeat::before,.s3-fx.foe-hit.defeat::after{content:"";position:absolute;inset:8%;background:linear-gradient(90deg,transparent 43%,#ffe4a0 48% 52%,transparent 57%),linear-gradient(transparent 43%,#fff4c1 48% 52%,transparent 57%)}
+.s3-fx.foe-hit.defeat::after{transform:rotate(45deg) scale(.7);opacity:.8}
+@keyframes s3-defeat{0%{opacity:1;transform:translate(-50%,-50%) scale(.35)}35%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-65%) scale(1.65)}}
+.dn{font-size:clamp(15px,2.2cqw,19px);color:#fff1b1;-webkit-text-stroke:.35px #3c1a0c;text-shadow:0 2px 1px #37150c,1px 0 2px #000,-1px 0 2px #000}
+.dn.big{font-size:clamp(21px,3cqw,27px);color:#fff6d6;-webkit-text-stroke:.6px #80320c}
+.dn.foe{color:#ffb2a9;-webkit-text-stroke:.4px #4d111b}
+.dn.heal{color:#b6ffbd;-webkit-text-stroke:.4px #164727}

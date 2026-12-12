@@ -46,7 +46,7 @@ export function buildUnit(u, bonuses = {}, plain = false) {
 export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, maxTicks = 3000, prismSkills = false, roam = false, bigBodies = false, rules = 0 }) {
   const us = units.map(unit => buildUnit(unit, bonuses)), es = [], events = [];
   const updatedTactics = rules >= 5;
-  let spawn = 0, leaked = 0, tick = 0;
+  let spawn = 0, leaked = 0, tick = 0, nextSpawn = 1;
   // 합성 프리즘 고유 능력(이전 작품에서 이식). 예전 저장 기록은 옛 규칙으로 재생해야 한다.
   const kindOf = u => prismSkills && u.fused ? u.kind : '';
   const emit = (type, data = {}) => events.push({ tick, type, ...data });
@@ -249,7 +249,10 @@ export function fight({ units, enemies, terrain = [], perks = [], bonuses = {}, 
     return best;
   }
   for (tick = 1; tick <= maxTicks; tick++) {
-    if (spawn < enemies.length && (tick - 1) % 15 === 0) { spawnEnemy(enemies[spawn], spawn); spawn++; }
+    if (spawn < enemies.length && tick === nextSpawn) {
+      spawnEnemy(enemies[spawn], spawn); spawn++;
+      nextSpawn = tick + (rules >= 14 ? Math.max(1, enemies[spawn]?.spawnDelay || 15) : 15);
+    }
     if (tick % 40 === 30) for (const t of terrain.filter(t => t.type === 'trap')) emit('telegraph', { kind: 'trap', x: t.x, y: t.y, at: tick + 10 });
     if (tick % 40 === 0) for (const t of terrain.filter(t => t.type === 'trap')) {
       for (const u of us.filter(u => alive(u) && at(u, t))) if (!has('trapImmune')) hitUnit(u, u.mhp * .06 + u.def, false, 'trap');

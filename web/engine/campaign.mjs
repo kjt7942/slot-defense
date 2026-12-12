@@ -222,10 +222,15 @@ function laterWave(s, c) {
   if (wave === 10) out.push(scaled(c.boss, wave % 3, 3800 * m, 100 * m ** .8));
   return out;
 }
-function waveEnemies(s,c,rules = 0) {
+export function waveEnemies(s,c,rules = 0) {
   const list = baseWave(s, c, rules);
   const f = (rules >= 12 ? GEAR_PRESSURE[c.id] : 1) * (rules >= 13 ? VETERAN_PRESSURE[c.id] : 1);
-  return f === 1 ? list : list.map(e => ({ ...e, hpScale: e.hpScale * f, atkScale: e.atkScale * f ** .8 }));
+  // 새 규칙에서는 초반 숲의 모집 운을 완화하고, 보스 사이에 밀집 공세와 숨 돌릴 틈을 번갈아 둔다.
+  const rhythm = rules >= 14 ? [1, 1, 1, 1, 1, 1, 1.08, .94, 1.12, .96, 1][s.wave] ?? 1 : 1;
+  const opening = rules >= 14 && c.id === 'forest' ? [1, .8, .85, .93][s.wave] ?? 1 : 1;
+  const interval = rules >= 14 ? ({4:20, 6:10, 7:20, 8:10, 9:20}[s.wave] || 15) : 15;
+  return list.map((e, i) => ({ ...e, hpScale: e.hpScale * f * rhythm * opening,
+    atkScale: e.atkScale * f ** .8 * opening, ...(rules >= 14 ? { spawnDelay: i && (s.wave === 5 || s.wave === 10) && i === list.length - 1 ? 25 : interval } : {}) }));
 }
 function baseWave(s,c,rules) {
   if (c.m) return laterWave(s, c);

@@ -1,5 +1,5 @@
 import { playReels } from './reels.mjs';
-import { createGame, act, save, replay, spinPrice, trainCost, shopRefreshCost } from '../engine/campaign.mjs';
+import { createGame, waveEnemies, act, save, replay, spinPrice, trainCost, shopRefreshCost } from '../engine/campaign.mjs';
 import { CLS, CLASSES, EVO, EVO_SKILLS, PRISM_RECIPES, LINES, TRAITS, ENEMIES } from '../engine/data.mjs';
 import { buildUnit } from '../engine/battle.mjs';
 import { evaluateGrid } from '../engine/slots.mjs';
@@ -37,6 +37,7 @@ const perkArt = {bush:'terrain/bush',trapImmune:'item/boots',trapEnemies:'item/k
 let state = null, view = 'campaign', drawer = false, mode = '', selected = null, panel = '', fusion = [], fuseKind = '', fusionRecipe = '', notice = '', sim = null, speed = 1, confirmNew = '', lastResult = null, drawerOpen = false, closing = 0, tip = null, codexTab = 'ally', codexPage = 0, fusionPage = 0, benchPage = 0, autoPlay = false, autoTimer = 0, spinning = false;
 const bag = { unit: null, item: null };
 let cardTab = 'skill';
+let tactic = 'hold';
 // 전투 배속은 다음 전투와 다음 실행에도 이어진다.
 const savedSpeed=()=>{try{const v=Number(localStorage.getItem('slot-defense.speed'));return v===2||v===4?v:1;}catch{return 1;}};
 let battleSpeed=savedSpeed();
@@ -353,6 +354,7 @@ const coreCards = () => state.coreOffer.map(p=>`<button class="btn" data-core="$
 const rerollButton = () => `<button class="btn" data-act="reroll" ${state.gem<1?'disabled':''}>다시 뽑기 · ${picture('ui/ic_gem','price-icon')} 1</button>`;
 const balance = () => `<p class="panel-balance">보유 ${picture('ui/ic_gold','price-icon')} ${state.gold} · ${picture('ui/ic_gem','price-icon')} ${state.gem}</p>`;
 function panels() {
+  if(panel==='scout')return scoutPanel();
   if(panel==='codex')return dialog('도감',codexBody(codexTab,codexPage,asset,id=>Math.min(2.6,150/(enemyInk[id]||160)),page=>gearCodex(state,page,picture)));
   if(panel==='bag')return dialog('가방',`<div class="bag">${bagBody(state,bag,picture,unitName)}${feedback()}</div>`);
   if(state.offer)return dialog('퍽 선택',`${prepPicks()?countNote(PICK_NOTE):''}<div class="choices cards">${perkCards()}</div>${feedback()}`,false);
@@ -480,11 +482,36 @@ dmgNum(fx,at(target),e.amount===0?'막음':'−'+Math.round(e.amount),e.amount==
 actors.querySelector('.telegraphs').innerHTML=sim.events.filter(e=>e.type==='telegraph'&&e.tick<=f.tick&&e.at>f.tick).map(e=>{let x=e.kind==='line'?0:(e.x||0)*12.5,y=(e.y||0)*100/3,w=e.kind==='line'?100:e.kind==='trap'?12.5:25,h=e.kind==='area'?200/3:100/3;return `<div class="telegraph" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;right:auto;bottom:auto"></div>`}).join('');
 for(const u of f.units){const info=sim.units.find(x=>x.id===u.id),n=actorNode(actors,'u'+u.id,'actor-ally',unitKey(info),levelTag(info)),was=prev.units.find(x=>x.id===u.id);place(n,u,1);n.classList.toggle('dead',u.hp<=0);if(u.hp<=0&&was?.hp>0)sfx('unit_die',.7);pose(n,u.hp<=0?'fallen':sim.busy['u'+u.id]>f.tick?'attack':was&&(was.x!==u.x||was.y!==u.y)?'walk':'idle');}
 for(const e of f.enemies){const key='e'+e.id;if(e.hp<=0){const n=actors.nodes.get(key);if(n){n.remove();actors.nodes.delete(key);sfx(enemySize(e.enemy)>=100?'enemy_die_big':'enemy_die',.7);burst(fx,'foe-hit',at(e),10,360);}continue;}const n=actorNode(actors,key,'enemy',e.enemy),was=prev.enemies.find(x=>x.id===e.id);n.dataset.enemy=e.enemy;n.classList.toggle('wave-boss',e.enemy===bossbar?.dataset.boss);n.style.setProperty('--drop',enemyDrop[e.enemy]||0);n.style.setProperty('--hp-top',`${Math.max(0,((e.enemy==='d1'?.53:.906)-(enemyInk[e.enemy]||160)/256-.07)*100).toFixed(1)}%`);n.style.setProperty('--enemy-size',enemySize(e.enemy)+'px');place(n,e,1);pose(n,sim.busy[key]>f.tick?'attack':was&&(was.x!==e.x||was.y!==e.y)?'walk':'idle');}}
+function scoutPanel() {
+  const c=CAMPAIGNS.find(c=>c.id===state.campaign), w=state.wave;
+  const incoming=waveEnemies(state,c,14), ids=incoming.map(e=>e.id);
+  const counts=Object.entries(ids.reduce((a,id)=>(a[id]=(a[id]||0)+1,a),{}));
+  const threats=[];
+  if(ids.some(id=>ENEMIES[id].leak>=99))threats.push('보스 누수 시 성에 큰 피해');
+  if(ids.some(id=>ENEMIES[id].rng>1500))threats.push('원거리 공격');
+  if(ids.some(id=>ENEMIES[id].mv>=70))threats.push('빠른 돌파');
+  if(ids.some(id=>ENEMIES[id].ability))threats.push('특수 능력 보유');
+  const units=state.army.filter(u=>u.x!==null);
+  const moved=choice=>{const dir=choice==='forward'?1:-1, occupied=new Set(units.map(u=>`${u.x}:${u.y}`));let count=0;for(const u of [...units].sort((a,b)=>dir*(b.x-a.x))){const x=u.x+dir;if(x>=0&&x<4&&!occupied.has(`${x}:${u.y}`)){occupied.delete(`${u.x}:${u.y}`);occupied.add(`${x}:${u.y}`);count++;}}return count;};
+  return dialog(`${w}웨이브 정찰`,`<div class="scout"><p>등장 순서: ${ids.map((id,i)=>`${ENEMIES[id].name}(${incoming[i].y+1}행)`).join(' → ')}</p><p>구성: ${counts.map(([id,n])=>`${ENEMIES[id].name} ${n}명`).join(' · ')}</p><p>위험: ${threats.join(' · ')||'일반 공격'} · 지형 효과에 주의하세요.</p><p>전술을 고르세요. 배치는 전투 후에도 유지되며 이동한 칸의 지형 효과가 적용됩니다.</p><div class="choices scout-choices">${[['hold','현재 배치 유지','병사 위치를 그대로 유지합니다.'],['forward','전진','가능한 병사를 적 쪽으로 한 칸 이동합니다.'],['back','후퇴','가능한 병사를 성 쪽으로 한 칸 이동합니다.']].map(([id,name,desc])=>`<button class="btn ${tactic===id?'selected':''}" data-tactic="${id}" aria-pressed="${tactic===id}"><b>${name}</b><small>${desc}${id==='hold'?'':` (${moved(id)}명)`}</small></button>`).join('')}</div>${feedback()}<div class="close-row"><button class="btn primary" data-act="tactic-start">이 전술로 전투</button></div></div>`);
+}
+function prepareBattle(){
+  if(!canContinue()){render();return;}
+  tactic='hold'; panel='scout'; render();
+}
+function applyTactic(){
+  const dir=tactic==='forward'?1:tactic==='back'?-1:0;
+  if(dir){
+    const units=state.army.filter(u=>u.x!==null).map(u=>({id:u.id,x:u.x,y:u.y})).sort((a,b)=>dir*(b.x-a.x));
+    for(const u of units){const x=u.x+dir;if(x>=0&&x<4&&!state.army.some(v=>v.x===x&&v.y===u.y)){if(!action({type:'move',id:u.id,x,y:u.y}))return false;}}
+  }
+  return true;
+}
 function battle() {
   if(!canContinue()){render();return;}
   clearTimeout(autoTimer);
   const before=state;
-  if(!action({type:'battle',rules:13})){render();return;}
+  if(!action({type:'battle',rules:14})){render();return;}
   const result=state.lastBattle, payout=before.pending?state.lastPayout:null;
   sim={frames:result.events.filter(e=>e.type==='frame'),events:result.events,units:state.army,before,index:0,last:performance.now(),elapsed:0,result,
     gold:state.gold-before.gold-(payout?.gold||0),gem:state.gem-before.gem-(payout?.gem||0),castle:state.castle};
@@ -553,7 +580,7 @@ function countdown(left){
       const pick=options[Math.floor(Math.random()*options.length)];
       if(!action(state.offer?{type:'perk',perk:pick}:{type:'core',core:pick,rules:6})||saveFailed){render();return;}
     }
-    if(inResult)nextWave();
+    if(inResult)nextWave(true);
     else render();
   },1000);
 }
@@ -571,11 +598,11 @@ function leaveResult(){
   tip=null;
   notice='';
 }
-function nextWave(){
+function nextWave(automatic=false){
   if(view!=='result'||!canContinue())return;
   leaveResult();
   app.querySelector('.field')?.remove();
-  battle();
+  if(automatic)battle(); else prepareBattle();
 }
 app.addEventListener('change',e=>{
   if(!e.target.matches('[data-auto]'))return;
@@ -617,6 +644,8 @@ app.addEventListener('click',e=>{
   }
   const d=el.dataset, a=d.act;
   if(saveControl(a))return;
+  if(d.tactic && panel==='scout'){tactic=d.tactic;render();return;}
+  if(a==='tactic-start' && panel==='scout'){if(applyTactic()){panel='';battle();}else render();return;}
   if(spinning)return;
   if(el.tagName==='BUTTON'&&a!=='roll'&&!d.nudge)sfx(['shop','train','codex','drawer'].includes(a)?'lock':'tap',.6);
   if(a==='settings'){document.querySelector('#settings').hidden=false;clearTimeout(autoTimer);return;}
@@ -737,7 +766,7 @@ app.addEventListener('click',e=>{
     render();
     return;
   }
-  if(a==='battle'){battle();return;}
+  if(a==='battle'){prepareBattle();return;}
   if(a==='bench-page'){
     benchPage=(benchPage+1)%Math.ceil(state.army.filter(u=>u.x===null).length/5);
   } else if(a==='deselect')selected=null;

@@ -572,6 +572,11 @@ body .unit-card .evo .btn small{font-family:'GameHeavy',sans-serif!important}
 .app .bossbar i{inset:0 auto 0 0;width:100%;background:linear-gradient(90deg,#a21832,#ff784a);transition:width .15s linear}
 .app .bossbar b{color:#fff4d9}
 .app .wave-boss .hp{display:none}
+.app.battle .board{background:radial-gradient(ellipse at 50% 58%,transparent 42%,#10140d59 100%);border-radius:12%}
+.app.battle .actor-ally .hp,.app.battle .enemy .hp{height:6px;min-width:22px;border:1px solid #f3e5c1;border-radius:4px;background:#291919;box-shadow:0 1px 3px #000b;overflow:hidden}
+.app.battle .actor-ally .hp i{background:linear-gradient(#c9ff9c,#5bc65d)}
+.app.battle .enemy .hp i{background:linear-gradient(#ffbd90,#e54e43)}
+.app.battle .bossbar{box-shadow:0 2px 8px #000b,inset 0 0 0 1px #5c1725}
 .app .wave-boss .unit{filter:drop-shadow(0 0 5px #ff9344) drop-shadow(0 5px 4px #000)}
 .app.boss-wave .landmark.portal .gate{filter:brightness(.67) saturate(.75)}
 .app .outcome>.outcome-rewards{font-size:12px;margin:2px 0 6px}

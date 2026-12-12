@@ -9,7 +9,11 @@ function effect(field,cls,p,ms,paint,done){
   if(paint)paint(el);
   field.appendChild(el);setTimeout(()=>{el.remove();if(done&&field.isConnected)done();},duration);
 }
-export function burst(field,kind,p,size,ms,angle=0){effect(field,'s3-fx '+kind,p,ms,el=>{el.style.setProperty('--fx-size',size+'cqw');el.style.setProperty('--fx-angle',angle+'rad');});}
+export function burst(field,kind,p,size,ms,angle=0){
+  // 적 처치 시 호출되는 큰 foe-hit만 별도의 짧은 소멸 연출로 구분한다.
+  if(kind==='foe-hit'&&size>=10)kind+=' defeat';
+  effect(field,'s3-fx '+kind,p,ms,el=>{el.style.setProperty('--fx-size',size+'cqw');el.style.setProperty('--fx-angle',angle+'rad');});
+}
 const numberSlots=new WeakMap();
 export function dmgNum(field,p,n,cls=''){
   const now=performance.now();
@@ -25,7 +29,8 @@ export function dmgNum(field,p,n,cls=''){
   effect(field,'dn '+cls,{x:p.x+(count%2?-3:3),y:p.y-8-Math.floor(count/2)*7},650,el=>el.textContent=n);
 }
 const battleDelay=(field,fn,ms)=>setTimeout(()=>{if(field.isConnected)fn();},ms);
-const shake=field=>{const f=field.closest('.field');f?.classList.add('s3-impact-shake');setTimeout(()=>f?.classList.remove('s3-impact-shake'),170);};
+const shakeTimers=new WeakMap();
+const shake=field=>{const f=field.closest('.field');if(!f)return;f.classList.add('s3-impact-shake');clearTimeout(shakeTimers.get(f));shakeTimers.set(f,setTimeout(()=>{f.classList.remove('s3-impact-shake');shakeTimers.delete(f);},170));};
 const play=()=>{};
 const impactKind={sw:"sword",bw:"bow",sh:"shield",st:"arcane",sp:"thrust",hs:"charge",pr:"prism"};
 const prismImpact={ranger:"bow",archmage:"arcane",saint:"holy",guardian:"shield",dragoon:"charge"};
